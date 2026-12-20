@@ -114,7 +114,8 @@ def _where(filters: list[dict], allowed: set[str]) -> list[str]:
 
 
 KEY_ACTION_METRICS = {"key_action_workspaces", "signup_to_key_action_rate"}
-PAID_METRICS = {"paid_workspaces", "key_action_to_paid_rate", "signup_to_paid_rate"}
+PAID_METRICS = {"paid_workspaces", "key_action_to_paid_rate", "signup_to_paid_rate",
+                "pro_paid_workspaces", "business_paid_workspaces", "signup_to_pro_paid_rate", "signup_to_business_paid_rate"}
 ADOPTION_METRICS = {"eligible_workspaces", "adopting_workspaces", "feature_adoption_rate"}
 
 

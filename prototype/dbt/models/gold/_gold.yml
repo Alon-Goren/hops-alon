@@ -112,6 +112,13 @@ models:
       - name: first_paid_at
         data_type: timestamp
         description: "Timestamp (UTC) of the first paid Stripe invoice; null when none."
+      - name: first_paid_plan
+        data_type: varchar
+        description: "Plan (pro / business) of the subscription on the first paid Stripe invoice; null when none, `unknown` when the invoice has no matching subscription."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['pro', 'business']
       - name: did_pay
         data_type: boolean
         description: "`true` when the workspace paid within 30 days of signup, after its key action; `false` otherwise."
