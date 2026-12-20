@@ -110,7 +110,7 @@ The record columns are the Postgres row after the change.
 
 **Derived from these in Silver:**
 
-- **Plan as of a date** comes from `subscriptions` (`created` … `ended_at`). Workspaces with no active subscription are `free`.
+- **Plan as of a date** comes from `subscriptions` (`created` … `ended_at`). Workspaces with no active subscription are `pay_as_you_go`.
 - **The funnel's "paid"** is the first `invoices` row with `status = paid` and `amount_paid > 0`. Whether `billing_reason = manual` (a credit top-up) counts is DESIGN Q7; the prototype makes it a dbt var.
 
 ---

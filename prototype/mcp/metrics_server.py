@@ -49,7 +49,7 @@ TIME_DIMENSIONS = {"metric_time__day": "Day of the metric's time",
                    "metric_time__week": "ISO week (Monday start) of the metric's time",
                    "metric_time__month": "Month of the metric's time"}
 # Slicing by these attributes also reads the source they come from.
-DIMENSION_SOURCES = {"workspace_plan": "stripe", "company_size_band": "crm"}
+DIMENSION_SOURCES = {"workspace_plan": "stripe", "monthly_price_usd": "stripe", "company_size_band": "crm"}
 
 mcp = MCPServer(
     "hops-metrics",
@@ -115,6 +115,8 @@ def _where(filters: list[dict], allowed: set[str]) -> list[str]:
 
 KEY_ACTION_METRICS = {"key_action_workspaces", "signup_to_key_action_rate"}
 PAID_METRICS = {"paid_workspaces", "key_action_to_paid_rate", "signup_to_paid_rate"}
+# Known only for workspaces that paid: any other funnel metric split by these would show ~100% conversion.
+FIRST_PAID_DIMENSIONS = {"funnel_workspace__first_paid_plan", "funnel_workspace__first_paid_monthly_price_usd"}
 ADOPTION_METRICS = {"eligible_workspaces", "adopting_workspaces", "feature_adoption_rate"}
 
 
@@ -193,6 +195,10 @@ def query_metrics(metrics: list[str], group_by: list[str] | None = None, filters
                 "reason": f"No governed metric named {unknown}. Do not approximate it with another metric. "
                           "Tell the user it is not defined and call request_new_metric."}
     group_by, filters = group_by or [], filters or []
+    if FIRST_PAID_DIMENSIONS & {*group_by, *(f.get("dimension") for f in filters)} and set(metrics) != {"paid_workspaces"}:
+        return {"status": "refused",
+                "reason": "First-paid plan and price exist only for workspaces that paid, so a rate or signup count split by "
+                          "them is wrong. Query paid_workspaces by price, query signups without it, and divide."}
     limit = max(1, min(limit or MAX_ROWS, MAX_ROWS))
     try:
         where = _where(filters, {d["name"] for d in get_dimensions(metrics)})

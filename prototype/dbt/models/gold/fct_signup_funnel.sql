@@ -14,14 +14,16 @@ key_actions as (
     group by 1
 ),
 paid as (  -- Stripe is the source of truth for "paid"
-    select c.workspace_id, min(i.paid_at) as first_paid_at
+    select c.workspace_id, i.paid_at as first_paid_at, coalesce(s.plan, 'unknown') as first_paid_plan,
+           cast(s.amount as double) / 100 as first_paid_monthly_price_usd
     from {{ ref('stg_stripe_invoices') }} i
     join {{ ref('stg_stripe_customers') }} c using (stripe_customer_id)
+    left join {{ ref('stg_stripe_subscriptions') }} s on s.subscription_id = i.subscription_id
     where i.status = 'paid'
       and i.amount_paid > 0
       {% if not var('count_credit_purchases_as_paid') %}and i.billing_reason <> 'manual'{% endif %}
       and c.workspace_id is not null
-    group by 1
+    qualify row_number() over (partition by c.workspace_id order by i.paid_at, i.invoice_id) = 1
 ),
 first_touch as (  -- signup source: first page the creator saw, stitched through the identity map
     select im.user_id, pg.utm_source
@@ -44,6 +46,8 @@ select
     k.first_key_action_at,
     coalesce(k.first_key_action_at <= c.created_at + interval {{ var('key_action_window_days') }} day, false) as did_key_action,
     p.first_paid_at,
+    p.first_paid_plan,
+    p.first_paid_monthly_price_usd,
     coalesce(
         k.first_key_action_at <= c.created_at + interval {{ var('key_action_window_days') }} day
         and p.first_paid_at >= k.first_key_action_at

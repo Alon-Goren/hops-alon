@@ -16,7 +16,7 @@ select
     a.workspace_id,
     a.activity_date,
     a.active_actions,
-    case when a.workspace_id = 'unknown' then 'unknown' else coalesce(p.plan, 'free') end as workspace_plan  -- plan as of that day (point-in-time, so it stays on the fact)
+    case when a.workspace_id = 'unknown' then 'unknown' else coalesce(p.plan, 'pay_as_you_go') end as workspace_plan  -- plan as of that day (point-in-time, so it stays on the fact)
 from activity a
 left join {{ ref('workspace_plan_history') }} p
     on p.workspace_id = a.workspace_id

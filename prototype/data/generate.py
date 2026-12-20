@@ -308,8 +308,15 @@ def group(ts, u: User, anon, ws: Workspace):
 # ---------------------------------------------------------------------------
 # Billing and CRM
 # ---------------------------------------------------------------------------
+# The subscription plans on hops.ai/pricing (read 2026-12-20): (plan, USD cents per month, share of new subscriptions).
+# Team AI is one plan sold at four prices. Pay as you go is not a subscription, so those workspaces have no row here.
+# The shares are assumptions, and so is the Enterprise amount (the site says "Custom").
+PLANS = [("team_ai", 20_000, 45), ("team_ai", 50_000, 25), ("team_ai", 100_000, 15),
+         ("team_ai", 200_000, 10), ("enterprise", 500_000, 5)]
+
+
 def pay(ws: Workspace, ts: datetime, payer: User, emit_events: bool = True) -> None:
-    plan, amount = rng.choices([("pro", 2000), ("business", 6000)], [80, 20])[0]
+    plan, amount = rng.choices([p[:2] for p in PLANS], [p[2] for p in PLANS])[0]
     if emit_events:
         track("checkout_started", ts - timedelta(minutes=rng.uniform(2, 30)), payer, ws, props={"plan": plan})
     cus = rid("cus")
@@ -464,7 +471,7 @@ def build_signup(signup_ts: datetime) -> None:
         stats["abandoned_checkouts"] += 1
         t = signup_ts + timedelta(days=rng.uniform(1, 20))
         if t < WINDOW_END:
-            track("checkout_started", t, u, ws, props={"plan": "pro"})
+            track("checkout_started", t, u, ws, props={"plan": "team_ai"})
     # invites
     for _ in range(rng.choices([0, 1, 2, 3], [50, 25, 15, 10])[0]):
         inv_ts = signup_ts + timedelta(days=rng.uniform(1, 14))

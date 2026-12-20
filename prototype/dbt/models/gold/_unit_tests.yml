@@ -27,19 +27,24 @@ unit_tests:
           - {stripe_customer_id: c2, workspace_id: w_early}
           - {stripe_customer_id: c3, workspace_id: w_late}
           - {stripe_customer_id: c4, workspace_id: w_credits}
+      - input: ref('stg_stripe_subscriptions')
+        rows:
+          - {subscription_id: s1, plan: team_ai, amount: 50000}
+          - {subscription_id: s2, plan: team_ai, amount: 20000}
+          - {subscription_id: s3, plan: team_ai, amount: 20000}
       - input: ref('stg_stripe_invoices')
         rows:
-          - {stripe_customer_id: c1, status: paid, amount_paid: 2000, billing_reason: subscription_create, paid_at: "2026-10-20 00:00:00", loaded_at: "2026-10-30 00:00:00"}
-          - {stripe_customer_id: c2, status: paid, amount_paid: 2000, billing_reason: subscription_create, paid_at: "2026-10-13 00:00:00", loaded_at: "2026-10-30 00:00:00"}
-          - {stripe_customer_id: c3, status: paid, amount_paid: 2000, billing_reason: subscription_create, paid_at: "2026-10-22 00:00:00", loaded_at: "2026-10-30 00:00:00"}
-          - {stripe_customer_id: c4, status: paid, amount_paid: 500, billing_reason: manual, paid_at: "2026-10-20 00:00:00", loaded_at: "2026-10-30 00:00:00"}
+          - {invoice_id: i1, subscription_id: s1, stripe_customer_id: c1, status: paid, amount_paid: 2000, billing_reason: subscription_create, paid_at: "2026-10-20 00:00:00", loaded_at: "2026-10-30 00:00:00"}
+          - {invoice_id: i2, subscription_id: s2, stripe_customer_id: c2, status: paid, amount_paid: 2000, billing_reason: subscription_create, paid_at: "2026-10-13 00:00:00", loaded_at: "2026-10-30 00:00:00"}
+          - {invoice_id: i3, subscription_id: s3, stripe_customer_id: c3, status: paid, amount_paid: 2000, billing_reason: subscription_create, paid_at: "2026-10-22 00:00:00", loaded_at: "2026-10-30 00:00:00"}
+          - {invoice_id: i4, stripe_customer_id: c4, status: paid, amount_paid: 500, billing_reason: manual, paid_at: "2026-10-20 00:00:00", loaded_at: "2026-10-30 00:00:00"}
       - input: ref('stg_rs_pages')
         rows: []
       - input: ref('identity_map')
         rows: []
     expect:
       rows:
-        - {workspace_id: w_ok, did_key_action: true, did_pay: true}
-        - {workspace_id: w_early, did_key_action: true, did_pay: false}
-        - {workspace_id: w_late, did_key_action: false, did_pay: false}
-        - {workspace_id: w_credits, did_key_action: true, did_pay: false}
+        - {workspace_id: w_ok, did_key_action: true, did_pay: true, first_paid_plan: team_ai, first_paid_monthly_price_usd: 500}
+        - {workspace_id: w_early, did_key_action: true, did_pay: false, first_paid_plan: team_ai, first_paid_monthly_price_usd: 200}
+        - {workspace_id: w_late, did_key_action: false, did_pay: false, first_paid_plan: team_ai, first_paid_monthly_price_usd: 200}
+        - {workspace_id: w_credits, did_key_action: true, did_pay: false, first_paid_plan: null, first_paid_monthly_price_usd: null}

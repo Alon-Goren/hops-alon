@@ -69,12 +69,12 @@ unit_tests:
           - {stripe_customer_id: c3, workspace_id: w_incomplete}
       - input: ref('stg_stripe_subscriptions')
         rows:
-          - {subscription_id: s1, stripe_customer_id: c1, status: canceled, plan: pro, started_at: "2026-10-01 00:00:00", ended_at: "2026-11-10 00:00:00"}
-          - {subscription_id: s2, stripe_customer_id: c1, status: active, plan: business, started_at: "2026-11-01 00:00:00", ended_at: null}
-          - {subscription_id: s3, stripe_customer_id: c2, status: active, plan: pro, started_at: "2026-10-01 00:00:00", canceled_at: "2026-11-01 00:00:00", ended_at: null}
-          - {subscription_id: s4, stripe_customer_id: c3, status: incomplete, plan: pro, started_at: "2026-10-01 00:00:00", ended_at: null}
+          - {subscription_id: s1, stripe_customer_id: c1, status: canceled, plan: team_ai, amount: 20000, started_at: "2026-10-01 00:00:00", ended_at: "2026-11-10 00:00:00"}
+          - {subscription_id: s2, stripe_customer_id: c1, status: active, plan: team_ai, amount: 50000, started_at: "2026-11-01 00:00:00", ended_at: null}
+          - {subscription_id: s3, stripe_customer_id: c2, status: active, plan: team_ai, amount: 20000, started_at: "2026-10-01 00:00:00", canceled_at: "2026-11-01 00:00:00", ended_at: null}
+          - {subscription_id: s4, stripe_customer_id: c3, status: incomplete, plan: team_ai, amount: 20000, started_at: "2026-10-01 00:00:00", ended_at: null}
     expect:
       rows:
-        - {workspace_id: w_upgrade, plan: pro, valid_from: "2026-10-01 00:00:00", valid_to: "2026-11-01 00:00:00"}
-        - {workspace_id: w_upgrade, plan: business, valid_from: "2026-11-01 00:00:00", valid_to: null}
-        - {workspace_id: w_cancelling, plan: pro, valid_from: "2026-10-01 00:00:00", valid_to: null}
+        - {workspace_id: w_upgrade, plan: team_ai, monthly_price_usd: 200, valid_from: "2026-10-01 00:00:00", valid_to: "2026-11-01 00:00:00"}
+        - {workspace_id: w_upgrade, plan: team_ai, monthly_price_usd: 500, valid_from: "2026-11-01 00:00:00", valid_to: null}
+        - {workspace_id: w_cancelling, plan: team_ai, monthly_price_usd: 200, valid_from: "2026-10-01 00:00:00", valid_to: null}

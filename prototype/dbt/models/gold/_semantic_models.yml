@@ -40,7 +40,7 @@ semantic_models:
         type_params: {time_granularity: day}
       - name: workspace_plan
         type: categorical
-        description: Workspace plan (free / pro / business) on the day of the activity.
+        description: Workspace plan (pay_as_you_go / team_ai / enterprise) on the day of the activity. pay_as_you_go = no subscription.
     measures:
       - name: active_users
         agg: count_distinct
@@ -74,6 +74,14 @@ semantic_models:
       - name: is_paid_mature
         type: categorical
         description: True once every workspace in the signup week has had its full 30 days; immature cohorts under-count.
+      - name: first_paid_plan
+        type: categorical
+        description: Plan on the first paid invoice (team_ai / enterprise). Only for paid_workspaces; non-payers have none.
+      - name: first_paid_monthly_price_usd
+        type: categorical
+        description: >
+          Raw price (USD per month) on the first paid invoice. Choose your own buckets: group by it and add prices up, or
+          filter with >= and <. Only for paid_workspaces; for a conversion rate, divide by signups queried without it.
     measures:
       - name: signups
         agg: count
@@ -106,6 +114,10 @@ semantic_models:
         description: documents, tables, apps, automations, connections, skills
       - name: workspace_plan
         type: categorical
+        description: Workspace plan (pay_as_you_go / team_ai / enterprise) at the start of the week.
+      - name: workspace_monthly_price_usd
+        type: categorical
+        description: Raw subscription price (USD per month) at the start of the week; 0 on pay as you go. Choose your own buckets with >= and <.
     measures:
       - name: eligible_workspaces
         agg: count_distinct   # distinct, so month or all-time queries do not add up the same workspace

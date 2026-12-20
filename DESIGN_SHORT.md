@@ -92,7 +92,7 @@ flowchart LR
 | A release renames or drops an event | Volume alert, unclassified-event alert |
 | Events arrive without a workspace | Coverage test (at least 99.5%) |
 | Stripe or CRM stops syncing | Freshness alert. Agents quote the older date |
-| A paying customer isn't linked to a workspace | Test on Stripe customers. Otherwise they look like a free workspace |
+| A paying customer isn't linked to a workspace | Test on Stripe customers. Otherwise they look like a pay-as-you-go workspace |
 | An agent gives a confident wrong answer | Governed metrics only, and an audit of agent queries |
 
 ## Cost

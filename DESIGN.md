@@ -274,7 +274,7 @@ The real-time destinations (CRM, email) receive the `identify` call and merge on
 
    In production the links are kept **with history** (`valid_from` / `valid_to`), because mappings change: a Stripe customer is re-created, CRM companies are merged. The prototype keeps history for plans, flags and devices, and uses the current Stripe and CRM link.
 
-   A missing link is visible where we can see it: no CRM match gives company size `unknown`. **The exception is Stripe:** if a paying customer has no `workspace_id`, nothing on the workspace side shows it, so that workspace reads as `free`. Only the unmapped-customers test catches it, which is why that test alerts RevOps directly.
+   A missing link is visible where we can see it: no CRM match gives company size `unknown`. **The exception is Stripe:** if a paying customer has no `workspace_id`, nothing on the workspace side shows it, so that workspace reads as `pay_as_you_go`. Only the unmapped-customers test catches it, which is why that test alerts RevOps directly.
 
 #### Why step 1 doesn't affect our three metrics, but step 2 does
 
@@ -483,7 +483,7 @@ The final list is a Product decision (Q4).
 | Duplicate events (at-least-once delivery, replays) | Inflated counts | Duplicate rate on `message_id`; uniqueness test on Silver | Deduplicate in Silver, across days (see below) |
 | Late or out-of-order events | Recent weeks undercounted | Freshness, late-arrival rate | Each incremental run rebuilds the last 3 days (see below) |
 | **CDC lag or ELT (Stripe / CRM) sync gap** | Only metrics that *join* the stale source are affected | Per-source freshness (§6.2), Stripe reconciliation | See below |
-| Stripe customer not mapped to a workspace | Paid conversions lost, and the workspace reads as `free` | Test: Stripe customers without `workspace_id` | Require `workspace_id` in Stripe customer metadata |
+| Stripe customer not mapped to a workspace | Paid conversions lost, and the workspace reads as `pay_as_you_go` | Test: Stripe customers without `workspace_id` | Require `workspace_id` in Stripe customer metadata |
 | Metric drift (someone redefines WAU elsewhere) | Conflicting answers | Agents and BI only read the semantic layer | Single definition in code |
 | Agent answers outside governed sources | Plausible wrong numbers | Audit of agent queries (A6): any KPI not computed through the semantic layer | KPIs only from the semantic layer; agents have no access below Gold; otherwise refuse and file a request (§2.3) |
 | An agent is talked into a harmful query (prompt injection) | PII exposed or data changed | Audit of agent queries (A6) | No SQL in any tool, structured filters, read-only access, no grant below Gold |

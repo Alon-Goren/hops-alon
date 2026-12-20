@@ -34,10 +34,13 @@ models:
         description: "Number of members whose membership has not been removed."
       - name: stripe_customer_id
         data_type: varchar
-        description: Null for free workspaces, and for Stripe customers missing metadata_workspace_id (see test).
+        description: Null for pay-as-you-go workspaces, and for Stripe customers missing metadata_workspace_id (see test).
       - name: current_plan
         data_type: varchar
-        description: "Plan the workspace is on now, from the open interval in workspace_plan_history; `free` when there is none."
+        description: "Plan the workspace is on now, from the open interval in workspace_plan_history; `pay_as_you_go` when there is none."
+      - name: current_monthly_price_usd
+        data_type: double
+        description: "Subscription price in USD per month now; 0 on pay as you go, null for the `unknown` workspace."
       - name: company_size_band
         data_type: varchar
         description: "Company size band from the CRM employee count, or `unknown`."
@@ -78,7 +81,7 @@ models:
         description: "Number of active actions the user took in the workspace on that day."
       - name: workspace_plan
         data_type: varchar
-        description: "Workspace plan (free / pro / business) on the day of the activity; `unknown` when the workspace is `unknown`."
+        description: "Workspace plan (pay_as_you_go / team_ai / enterprise) on the day of the activity; `unknown` when the workspace is `unknown`."
       # company_size_band is not on the fact: join dim_workspaces on workspace_id (semantic model `workspaces`).
 
   - name: fct_signup_funnel
@@ -112,6 +115,16 @@ models:
       - name: first_paid_at
         data_type: timestamp
         description: "Timestamp (UTC) of the first paid Stripe invoice; null when none."
+      - name: first_paid_plan
+        data_type: varchar
+        description: "Plan of the subscription on the first paid Stripe invoice; null when none, `unknown` when the invoice has no matching subscription."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['team_ai', 'enterprise']
+      - name: first_paid_monthly_price_usd
+        data_type: double
+        description: "Subscription price in USD per month on the first paid Stripe invoice; null when none. Kept raw: price buckets are chosen at query time."
       - name: did_pay
         data_type: boolean
         description: "`true` when the workspace paid within 30 days of signup, after its key action; `false` otherwise."
@@ -164,6 +177,9 @@ models:
       - name: is_adopted
         data_type: boolean
         description: "`true` when the workspace was eligible and used the feature during the week; `false` otherwise."
+      - name: workspace_monthly_price_usd
+        data_type: double
+        description: "Subscription price in USD per month at the start of the week; 0 on pay as you go."
       - name: workspace_plan
         data_type: varchar
-        description: "Workspace plan (free / pro / business) at the start of the week."
+        description: "Workspace plan (pay_as_you_go / team_ai / enterprise) at the start of the week."
