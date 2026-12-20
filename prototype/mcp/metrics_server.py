@@ -47,7 +47,8 @@ OPERATORS = {"=", "!=", ">", ">=", "<", "<=", "in"}
 SAFE_VALUE = re.compile(r"[\w .,:+&/-]{1,100}")   # no quotes, braces or semicolons: cannot leave the string literal
 TIME_DIMENSIONS = {"metric_time__day": "Day of the metric's time",
                    "metric_time__week": "ISO week (Monday start) of the metric's time",
-                   "metric_time__month": "Month of the metric's time"}
+                   "metric_time__month": "Month of the metric's time",
+                   "metric_time__year": "Calendar year of the metric's time"}
 # Slicing by these attributes also reads the source they come from.
 DIMENSION_SOURCES = {"workspace_plan": "stripe", "monthly_price_usd": "stripe", "company_size_band": "crm"}
 
@@ -86,12 +87,12 @@ def _freshness(catalogue: dict, metrics: list[str], dimensions: list[str]) -> tu
     return stalest[1], stalest[0], [f"{row[0]} last loaded {row[3]}h ago" for row in used if row[2] != "ok"]
 
 
-def _where(filters: list[dict], allowed: set[str]) -> list[str]:
+def _where(filters: list[dict], allowed: set[str], entities: tuple[str, ...] = ()) -> list[str]:
     """Build MetricFlow filters from structured input. Raises ValueError on anything outside the allowlists."""
     out = []
     for f in filters:
         dim, op, value = f.get("dimension"), f.get("op", "="), f.get("value")
-        if dim not in allowed:
+        if dim not in allowed and dim not in entities:
             raise ValueError(f"Unknown dimension {dim!r}. Use a name from get_dimensions.")
         if op not in OPERATORS:
             raise ValueError(f"Unknown operator {op!r}. Use one of {sorted(OPERATORS)}.")
@@ -107,7 +108,8 @@ def _where(filters: list[dict], allowed: set[str]) -> list[str]:
                 literals.append(f"'{v}'")
             else:
                 raise ValueError(f"Value {v!r} is not allowed in a filter.")
-        ref = (f"TimeDimension('metric_time', '{dim.rsplit('__', 1)[1]}')" if dim in TIME_DIMENSIONS else f"Dimension('{dim}')")
+        ref = (f"TimeDimension('metric_time', '{dim.rsplit('__', 1)[1]}')" if dim in TIME_DIMENSIONS
+               else f"Entity('{dim}')" if dim in entities else f"Dimension('{dim}')")
         rhs = f"({', '.join(literals)})" if op == "in" else literals[0]
         out.append(f"{{{{ {ref} }}}} {op} {rhs}")
     return out
@@ -163,7 +165,7 @@ def list_metrics() -> list[dict]:
 @mcp.tool()
 def get_dimensions(metrics: list[str]) -> list[dict]:
     """Dimensions you can group or filter by for ALL the given metrics. Use the returned `name` exactly.
-    Time: metric_time__day / metric_time__week / metric_time__month."""
+    Time: metric_time__day / metric_time__week / metric_time__month / metric_time__year."""
     unknown = set(metrics) - set(_metrics_by_name())
     if unknown:
         return [{"error": f"Unknown metric(s): {sorted(unknown)}. Call list_metrics."}]
@@ -188,6 +190,14 @@ def query_metrics(metrics: list[str], group_by: list[str] | None = None, filters
               or [{"dimension": "metric_time__day", "op": ">=", "value": "2026-11-01"}]. SQL is not accepted.
     order_by: e.g. ["metric_time__week"] or ["-weekly_active_users"].
     Returns rows plus definitions, data_as_of and caveats that MUST be reported with the answer."""
+    return run_query(metrics, group_by, filters, order_by, limit)
+
+
+def run_query(metrics: list[str], group_by: list[str] | None = None, filters: list[dict] | None = None,
+              order_by: list[str] | None = None, limit: int | None = None, *,
+              max_rows: int = MAX_ROWS, entities: tuple[str, ...] = ()) -> dict:
+    """query_metrics for in-repo callers (the charts). `entities` also allows filtering on those join keys, and
+    `max_rows` raises the row cap. Neither is exposed to agents."""
     catalogue = _metrics_by_name()
     unknown = [m for m in metrics if m not in catalogue]
     if unknown:
@@ -199,9 +209,9 @@ def query_metrics(metrics: list[str], group_by: list[str] | None = None, filters
         return {"status": "refused",
                 "reason": "First-paid plan and price exist only for workspaces that paid, so a rate or signup count split by "
                           "them is wrong. Query paid_workspaces by price, query signups without it, and divide."}
-    limit = max(1, min(limit or MAX_ROWS, MAX_ROWS))
+    limit = max(1, min(limit or max_rows, max_rows))
     try:
-        where = _where(filters, {d["name"] for d in get_dimensions(metrics)})
+        where = _where(filters, {d["name"] for d in get_dimensions(metrics)}, entities)
         request = MetricFlowQueryRequest.create(
             metric_names=metrics, group_by_names=group_by, where_constraints=where or None,
             order_by_names=order_by, limit=limit)

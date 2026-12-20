@@ -10,7 +10,8 @@
     --page: #f9f9f9; --surface-1: #ffffff;
     --text-primary: #191919; --text-secondary: #666666;
     --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
-    --series-1: #257de0; --series-2: #f47230; --muted: #c2c2c2;
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+    --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
   }
   @media (prefers-color-scheme: dark) {
     :root:where(:not([data-theme="light"])) .viz-root {
@@ -18,7 +19,8 @@
       --page: #0b0b0b; --surface-1: #191919;
       --text-primary: #efefef; --text-secondary: #9c9c9c;
       --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-      --series-1: #338ced; --series-2: #e76624; --muted: #555555;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+      --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
     }
   }
   :root[data-theme="dark"] .viz-root {
@@ -26,14 +28,15 @@
     --page: #0b0b0b; --surface-1: #191919;
     --text-primary: #efefef; --text-secondary: #9c9c9c;
     --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-    --series-1: #338ced; --series-2: #e76624; --muted: #555555;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
   }
   html, body { margin: 0; }
   .viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; box-sizing: border-box; }
   .wrap { max-width: 980px; margin: 0 auto; }
   h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: var(--text-secondary); margin: 0 0 20px; }
+  .sub { color: var(--text-secondary); margin: 0 0 16px; }
   .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px 20px 12px; margin-bottom: 20px; }
   .card h2 { font-size: 16px; margin: 0 0 2px; }
   .card .def { color: var(--text-secondary); margin: 0 0 12px; font-size: 13px; }
@@ -56,6 +59,19 @@
   details th:first-child, details td:first-child { text-align: left; }
   .foot { color: var(--text-secondary); font-size: 12px; }
   code { font-size: 12px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 16px; }
+  .filters label, .inline { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-secondary); }
+  .inline { flex-direction: row; align-items: center; gap: 6px; margin: 0 0 8px; }
+  .inline[hidden] { display: none; }
+  input, select, button { font: inherit; font-size: 13px; color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
+  input[name=workspace] { width: 170px; }
+  .note { margin: 0 0 8px; font-size: 13px; }
+  .note:empty { display: none; }
+  .empty { color: var(--text-secondary); padding: 28px 0; text-align: center; }
+  .error { color: var(--series-8); }
+  .loading { opacity: .5; }
+  .scroll { max-height: 360px; overflow: auto; }
 </style>
 </head>
 <body>
@@ -63,43 +79,67 @@
   <h1>Hops: the three example metrics</h1>
   <p class="sub" id="sub"></p>
 
-  <div class="card">
-    <h2>Weekly active users</h2>
-    <p class="def">Distinct signed-in, non-internal users with at least one active action in the ISO week. Active actions are listed in the <code>event_catalogue</code> seed.</p>
-    <div class="chart" id="wau"></div>
-    <details><summary>Table view</summary><div id="wau-table"></div></details>
-  </div>
+  <form class="filters" id="filters">
+    <label>From<input type="date" name="from"></label>
+    <label>To<input type="date" name="to"></label>
+    <label>Date group<select name="grain"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="year">Year</option></select></label>
+    <label>Group by<select name="group"></select></label>
+    <label>Plan<select name="plan"></select></label>
+    <label>Company size<select name="size"></select></label>
+    <label>Signup source<select name="source"></select></label>
+    <label>Workspace ID<input name="workspace" placeholder="ws_…" autocomplete="off"></label>
+    <button type="button" id="reset">Reset</button>
+  </form>
+  <p class="note" id="status" role="status"></p>
 
-  <div class="card">
-    <h2>Signup → first key action (7 days) → paid (30 days)</h2>
-    <p class="def">Self-serve workspaces by signup week. Only cohorts that have had their full window are shown; younger cohorts would under-count.</p>
-    <div class="grid2">
-      <div><div class="legend"><span>Mature cohorts pooled (<span id="pooled-cohorts"></span>)</span></div>
-        <div class="chart" id="funnel"></div></div>
-      <div><div class="legend"><span><i style="background:var(--series-1)"></i>Signup → key action</span><span><i style="background:var(--series-2)"></i>Signup → paid</span></div>
-        <div class="chart" id="rates"></div></div>
+  <div id="cards">
+    <div class="card" id="active"><h2></h2>
+      <p class="def">Distinct signed-in, non-internal users with at least one active action in the period. Active actions are listed in the <code>event_catalogue</code> seed.</p>
+      <div class="notes"></div><div class="legend"></div><div class="chart"></div>
+      <details><summary>Table view</summary><div class="scroll table"></div></details>
+      <details><summary>Caveats</summary><ul class="caveats"></ul></details>
     </div>
-    <details><summary>Table view</summary><div id="funnel-table"></div></details>
+
+    <div class="card" id="funnel"><h2></h2>
+      <p class="def">Self-serve workspaces by signup date. Only signup weeks that have had their full window are counted; younger ones would under-count.</p>
+      <div class="notes"></div>
+      <label class="inline" id="rate-label">Rate shown per group<select name="rate" form="filters"><option value="paid">Signup → paid</option><option value="key_action">Signup → key action</option></select></label>
+      <div class="grid2">
+        <div><div class="legend"><span>Mature signups in the range, pooled</span></div><div class="bars"></div></div>
+        <div><div class="legend series-legend"></div><div class="chart"></div></div>
+      </div>
+      <details><summary>Table view</summary><div class="scroll table"></div></details>
+      <details><summary>Caveats</summary><ul class="caveats"></ul></details>
+    </div>
+
+    <div class="card" id="adoption"><h2></h2>
+      <p class="def">Share of eligible workspaces (active in the period and with access to the feature) that used it at least once. Skills is behind the <code>skills_v2</code> flag; its second rollout wave starts the week of 9 Nov.</p>
+      <div class="notes"></div>
+      <label class="inline">Feature<select name="feature" form="filters"></select></label>
+      <div class="legend"></div><div class="chart"></div>
+      <details><summary>Table view</summary><div class="scroll table"></div></details>
+      <details><summary>Caveats</summary><ul class="caveats"></ul></details>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>Feature adoption rate</h2>
-    <p class="def">Share of eligible workspaces (active that week and with access to the feature) that used it at least once. Skills is behind the <code>skills_v2</code> flag; its second rollout wave starts the week of 9 Nov.</p>
-    <div class="legend"><span><i style="background:var(--series-1)"></i>Skills</span><span><i style="background:var(--muted)"></i>Other features</span></div>
-    <div class="chart" id="adoption"></div>
-    <details><summary>Table view</summary><div id="adoption-table"></div></details>
-  </div>
-
-  <p class="foot">Generated by <code>prototype/charts/build_charts.py</code> from the dbt semantic layer (MetricFlow), the same governed metrics the agents query. Dashed segments are the partial current week.</p>
+  <p class="foot">Generated by <code>prototype/charts/build_charts.py</code> from the dbt semantic layer (MetricFlow), the same governed metrics the agents query. * and dashed segments mark partial periods.</p>
 </div></div>
 
 <script>
-const D = {"data_as_of": "2026-12-10 23:59", "partial_week": "2026-12-07", "wau": [{"week": "2026-10-12", "value": 943}, {"week": "2026-10-19", "value": 1035}, {"week": "2026-10-26", "value": 1155}, {"week": "2026-11-02", "value": 1274}, {"week": "2026-11-09", "value": 1344}, {"week": "2026-11-16", "value": 1455}, {"week": "2026-11-23", "value": 1508}, {"week": "2026-11-30", "value": 1535}, {"week": "2026-12-07", "value": 1224}], "funnel_pooled": {"cohorts": ["2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02"], "signups": 462, "key_action": 233, "paid": 52}, "funnel_rates": {"key_action": [{"week": "2026-10-12", "value": 0.5175438596491229, "n": 114}, {"week": "2026-10-19", "value": 0.44537815126050423, "n": 119}, {"week": "2026-10-26", "value": 0.5045045045045045, "n": 111}, {"week": "2026-11-02", "value": 0.5508474576271186, "n": 118}, {"week": "2026-11-09", "value": 0.5925925925925926, "n": 81}, {"week": "2026-11-16", "value": 0.48514851485148514, "n": 101}, {"week": "2026-11-23", "value": 0.5445544554455446, "n": 101}], "paid": [{"week": "2026-10-12", "value": 0.08771929824561403, "n": 114}, {"week": "2026-10-19", "value": 0.09243697478991597, "n": 119}, {"week": "2026-10-26", "value": 0.15315315315315314, "n": 111}, {"week": "2026-11-02", "value": 0.11864406779661017, "n": 118}]}, "adoption": [{"week": "2026-10-12", "feature": "apps", "value": 0.4683794466403162, "eligible": 506, "adopting": 237}, {"week": "2026-10-12", "feature": "automations", "value": 0.5158102766798419, "eligible": 506, "adopting": 261}, {"week": "2026-10-12", "feature": "connections", "value": 0.17984189723320157, "eligible": 506, "adopting": 91}, {"week": "2026-10-12", "feature": "documents", "value": 0.7766798418972332, "eligible": 506, "adopting": 393}, {"week": "2026-10-12", "feature": "skills", "value": 0.6234567901234568, "eligible": 162, "adopting": 101}, {"week": "2026-10-12", "feature": "tables", "value": 0.6462450592885376, "eligible": 506, "adopting": 327}, {"week": "2026-10-19", "feature": "apps", "value": 0.4582651391162029, "eligible": 611, "adopting": 280}, {"week": "2026-10-19", "feature": "automations", "value": 0.46153846153846156, "eligible": 611, "adopting": 282}, {"week": "2026-10-19", "feature": "connections", "value": 0.18003273322422259, "eligible": 611, "adopting": 110}, {"week": "2026-10-19", "feature": "documents", "value": 0.707037643207856, "eligible": 611, "adopting": 432}, {"week": "2026-10-19", "feature": "skills", "value": 0.6169154228855721, "eligible": 201, "adopting": 124}, {"week": "2026-10-19", "feature": "tables", "value": 0.613747954173486, "eligible": 611, "adopting": 375}, {"week": "2026-10-26", "feature": "apps", "value": 0.48826979472140764, "eligible": 682, "adopting": 333}, {"week": "2026-10-26", "feature": "automations", "value": 0.4838709677419355, "eligible": 682, "adopting": 330}, {"week": "2026-10-26", "feature": "connections", "value": 0.20527859237536658, "eligible": 682, "adopting": 140}, {"week": "2026-10-26", "feature": "documents", "value": 0.750733137829912, "eligible": 682, "adopting": 512}, {"week": "2026-10-26", "feature": "skills", "value": 0.6525821596244131, "eligible": 213, "adopting": 139}, {"week": "2026-10-26", "feature": "tables", "value": 0.626099706744868, "eligible": 682, "adopting": 427}, {"week": "2026-11-02", "feature": "apps", "value": 0.47307692307692306, "eligible": 780, "adopting": 369}, {"week": "2026-11-02", "feature": "automations", "value": 0.46153846153846156, "eligible": 780, "adopting": 360}, {"week": "2026-11-02", "feature": "connections", "value": 0.17692307692307693, "eligible": 780, "adopting": 138}, {"week": "2026-11-02", "feature": "documents", "value": 0.7282051282051282, "eligible": 780, "adopting": 568}, {"week": "2026-11-02", "feature": "skills", "value": 0.6806083650190115, "eligible": 263, "adopting": 179}, {"week": "2026-11-02", "feature": "tables", "value": 0.6166666666666667, "eligible": 780, "adopting": 481}, {"week": "2026-11-09", "feature": "apps", "value": 0.5120481927710844, "eligible": 830, "adopting": 425}, {"week": "2026-11-09", "feature": "automations", "value": 0.4614457831325301, "eligible": 830, "adopting": 383}, {"week": "2026-11-09", "feature": "connections", "value": 0.1855421686746988, "eligible": 830, "adopting": 154}, {"week": "2026-11-09", "feature": "documents", "value": 0.7650602409638554, "eligible": 830, "adopting": 635}, {"week": "2026-11-09", "feature": "skills", "value": 0.5325670498084292, "eligible": 522, "adopting": 278}, {"week": "2026-11-09", "feature": "tables", "value": 0.6409638554216868, "eligible": 830, "adopting": 532}, {"week": "2026-11-16", "feature": "apps", "value": 0.49665924276169265, "eligible": 898, "adopting": 446}, {"week": "2026-11-16", "feature": "automations", "value": 0.4420935412026726, "eligible": 898, "adopting": 397}, {"week": "2026-11-16", "feature": "connections", "value": 0.1870824053452116, "eligible": 898, "adopting": 168}, {"week": "2026-11-16", "feature": "documents", "value": 0.7461024498886414, "eligible": 898, "adopting": 670}, {"week": "2026-11-16", "feature": "skills", "value": 0.6291739894551845, "eligible": 569, "adopting": 358}, {"week": "2026-11-16", "feature": "tables", "value": 0.6146993318485523, "eligible": 898, "adopting": 552}, {"week": "2026-11-23", "feature": "apps", "value": 0.5111111111111111, "eligible": 945, "adopting": 483}, {"week": "2026-11-23", "feature": "automations", "value": 0.455026455026455, "eligible": 945, "adopting": 430}, {"week": "2026-11-23", "feature": "connections", "value": 0.19047619047619047, "eligible": 945, "adopting": 180}, {"week": "2026-11-23", "feature": "documents", "value": 0.765079365079365, "eligible": 945, "adopting": 723}, {"week": "2026-11-23", "feature": "skills", "value": 0.6273830155979203, "eligible": 577, "adopting": 362}, {"week": "2026-11-23", "feature": "tables", "value": 0.6507936507936508, "eligible": 945, "adopting": 615}, {"week": "2026-11-30", "feature": "apps", "value": 0.46059365404298874, "eligible": 977, "adopting": 450}, {"week": "2026-11-30", "feature": "automations", "value": 0.43193449334698053, "eligible": 977, "adopting": 422}, {"week": "2026-11-30", "feature": "connections", "value": 0.14227226202661208, "eligible": 977, "adopting": 139}, {"week": "2026-11-30", "feature": "documents", "value": 0.7584442169907881, "eligible": 977, "adopting": 741}, {"week": "2026-11-30", "feature": "skills", "value": 0.6149914821124361, "eligible": 587, "adopting": 361}, {"week": "2026-11-30", "feature": "tables", "value": 0.6141248720573184, "eligible": 977, "adopting": 600}, {"week": "2026-12-07", "feature": "apps", "value": 0.41346153846153844, "eligible": 832, "adopting": 344}, {"week": "2026-12-07", "feature": "automations", "value": 0.36658653846153844, "eligible": 832, "adopting": 305}, {"week": "2026-12-07", "feature": "connections", "value": 0.1045673076923077, "eligible": 832, "adopting": 87}, {"week": "2026-12-07", "feature": "documents", "value": 0.6899038461538461, "eligible": 832, "adopting": 574}, {"week": "2026-12-07", "feature": "skills", "value": 0.5294117647058824, "eligible": 510, "adopting": 270}, {"week": "2026-12-07", "feature": "tables", "value": 0.5625, "eligible": 832, "adopting": 468}], "skills_wave_2": "2026-11-09", "definitions": {"weekly_active_users": "Distinct signed-in, non-internal users with at least one active action in the ISO week (Monday start). Active actions: agent messages; creating or editing documents, tables, apps, automations; manual automation runs; adding connections; creating or using skills. Excludes logins, page views, scheduled automation runs. Query at week grain. The current week is partial.\n", "feature_adoption_rate": "adopting_workspaces / eligible_workspaces per week. Always group by feature_key; summing across features is meaningless.\n", "eligible_workspaces": "Workspaces active in the week that had access to the feature (flag on at any time in the week, or the feature is not gated). Always group by feature_key.\n", "adopting_workspaces": "Eligible workspaces with at least one usage event of the feature in the week. Group by feature_key."}};
+let D = {"options": {"first_day": "2026-10-12", "last_day": "2026-12-10", "values": {"plan": ["enterprise", "pay_as_you_go", "team_ai", "unknown"], "size": ["1-10", "11-50", "51-200", "201+", "unknown"], "source": ["direct", "google", "linkedin", "newsletter", "producthunt"]}, "features": ["apps", "automations", "connections", "documents", "skills", "tables"], "labels": {"plan": "Plan", "size": "Company size", "source": "Signup source", "workspace": "Workspace"}}, "cards": {"active": {"blocked": "", "notes": [], "caveats": ["The latest period may be incomplete: data runs to 2026-12-10 23:59, so the week starting 2026-12-07 is partial. Do not compare it with full weeks."], "as_of": "2026-12-10 23:59", "grain": "week", "title": "Weekly active users", "periods": [{"key": "2026-10-12", "partial": false}, {"key": "2026-10-19", "partial": false}, {"key": "2026-10-26", "partial": false}, {"key": "2026-11-02", "partial": false}, {"key": "2026-11-09", "partial": false}, {"key": "2026-11-16", "partial": false}, {"key": "2026-11-23", "partial": false}, {"key": "2026-11-30", "partial": false}, {"key": "2026-12-07", "partial": true}], "series": [{"name": "Active users", "slot": 0, "values": {"2026-10-12": 943, "2026-10-19": 1035, "2026-10-26": 1155, "2026-11-02": 1274, "2026-11-09": 1344, "2026-11-16": 1455, "2026-11-23": 1508, "2026-11-30": 1535, "2026-12-07": 1224}}]}, "funnel": {"blocked": "", "notes": [], "caveats": ["The latest period may be incomplete: data runs to 2026-12-10 23:32, so the week starting 2026-12-07 is partial. Do not compare it with full weeks."], "as_of": "2026-12-10 23:32", "grain": "week", "title": "Signup \u2192 first key action (7 days) \u2192 paid (30 days)", "periods": [{"key": "2026-10-12", "partial": false}, {"key": "2026-10-19", "partial": false}, {"key": "2026-10-26", "partial": false}, {"key": "2026-11-02", "partial": false}, {"key": "2026-11-09", "partial": false}, {"key": "2026-11-16", "partial": false}, {"key": "2026-11-23", "partial": false}], "series": [{"name": "Signup \u2192 key action", "slot": 0, "values": {"2026-10-12": 0.5175438596491229, "2026-10-19": 0.44537815126050423, "2026-10-26": 0.5045045045045045, "2026-11-02": 0.5508474576271186, "2026-11-09": 0.5925925925925926, "2026-11-16": 0.48514851485148514, "2026-11-23": 0.5445544554455446}, "extra": {"2026-10-12": "of 114", "2026-10-19": "of 119", "2026-10-26": "of 111", "2026-11-02": "of 118", "2026-11-09": "of 81", "2026-11-16": "of 101", "2026-11-23": "of 101"}}, {"name": "Signup \u2192 paid", "slot": 1, "values": {"2026-10-12": 0.08771929824561403, "2026-10-19": 0.09243697478991597, "2026-10-26": 0.15315315315315314, "2026-11-02": 0.11864406779661017}, "extra": {"2026-10-12": "of 114", "2026-10-19": "of 119", "2026-10-26": "of 111", "2026-11-02": "of 118"}}], "pooled": [["Signed up", 462], ["Key action \u22647d", 233], ["Paid \u226430d", 52]], "table": {"head": ["Signup period", "Signups", "\u2192 key action (7d)", "\u2192 paid (30d)"], "rows": [["2026-10-12", "114", "52%", "9%"], ["2026-10-19", "119", "45%", "9%"], ["2026-10-26", "111", "50%", "15%"], ["2026-11-02", "118", "55%", "12%"], ["2026-11-09", "81", "59%", "not mature"], ["2026-11-16", "101", "49%", "not mature"], ["2026-11-23", "101", "54%", "not mature"]]}, "grouped": false}, "adoption": {"blocked": "", "notes": [], "caveats": ["The latest period may be incomplete: data runs to 2026-12-10 23:32, so the week starting 2026-12-07 is partial. Do not compare it with full weeks."], "as_of": "2026-12-10 23:32", "grain": "week", "title": "Feature adoption rate", "periods": [{"key": "2026-10-12", "partial": false}, {"key": "2026-10-19", "partial": false}, {"key": "2026-10-26", "partial": false}, {"key": "2026-11-02", "partial": false}, {"key": "2026-11-09", "partial": false}, {"key": "2026-11-16", "partial": false}, {"key": "2026-11-23", "partial": false}, {"key": "2026-11-30", "partial": false}, {"key": "2026-12-07", "partial": true}], "series": [{"name": "Apps", "slot": 0, "values": {"2026-10-12": 0.4683794466403162, "2026-10-19": 0.4582651391162029, "2026-10-26": 0.48826979472140764, "2026-11-02": 0.47307692307692306, "2026-11-09": 0.5120481927710844, "2026-11-16": 0.49665924276169265, "2026-11-23": 0.5111111111111111, "2026-11-30": 0.46059365404298874, "2026-12-07": 0.41346153846153844}, "extra": {"2026-10-12": "(237/506)", "2026-10-19": "(280/611)", "2026-10-26": "(333/682)", "2026-11-02": "(369/780)", "2026-11-09": "(425/830)", "2026-11-16": "(446/898)", "2026-11-23": "(483/945)", "2026-11-30": "(450/977)", "2026-12-07": "(344/832)"}}, {"name": "Automations", "slot": 1, "values": {"2026-10-12": 0.5158102766798419, "2026-10-19": 0.46153846153846156, "2026-10-26": 0.4838709677419355, "2026-11-02": 0.46153846153846156, "2026-11-09": 0.4614457831325301, "2026-11-16": 0.4420935412026726, "2026-11-23": 0.455026455026455, "2026-11-30": 0.43193449334698053, "2026-12-07": 0.36658653846153844}, "extra": {"2026-10-12": "(261/506)", "2026-10-19": "(282/611)", "2026-10-26": "(330/682)", "2026-11-02": "(360/780)", "2026-11-09": "(383/830)", "2026-11-16": "(397/898)", "2026-11-23": "(430/945)", "2026-11-30": "(422/977)", "2026-12-07": "(305/832)"}}, {"name": "Connections", "slot": 2, "values": {"2026-10-12": 0.17984189723320157, "2026-10-19": 0.18003273322422259, "2026-10-26": 0.20527859237536658, "2026-11-02": 0.17692307692307693, "2026-11-09": 0.1855421686746988, "2026-11-16": 0.1870824053452116, "2026-11-23": 0.19047619047619047, "2026-11-30": 0.14227226202661208, "2026-12-07": 0.1045673076923077}, "extra": {"2026-10-12": "(91/506)", "2026-10-19": "(110/611)", "2026-10-26": "(140/682)", "2026-11-02": "(138/780)", "2026-11-09": "(154/830)", "2026-11-16": "(168/898)", "2026-11-23": "(180/945)", "2026-11-30": "(139/977)", "2026-12-07": "(87/832)"}}, {"name": "Documents", "slot": 3, "values": {"2026-10-12": 0.7766798418972332, "2026-10-19": 0.707037643207856, "2026-10-26": 0.750733137829912, "2026-11-02": 0.7282051282051282, "2026-11-09": 0.7650602409638554, "2026-11-16": 0.7461024498886414, "2026-11-23": 0.765079365079365, "2026-11-30": 0.7584442169907881, "2026-12-07": 0.6899038461538461}, "extra": {"2026-10-12": "(393/506)", "2026-10-19": "(432/611)", "2026-10-26": "(512/682)", "2026-11-02": "(568/780)", "2026-11-09": "(635/830)", "2026-11-16": "(670/898)", "2026-11-23": "(723/945)", "2026-11-30": "(741/977)", "2026-12-07": "(574/832)"}}, {"name": "Skills", "slot": 4, "values": {"2026-10-12": 0.6234567901234568, "2026-10-19": 0.6169154228855721, "2026-10-26": 0.6525821596244131, "2026-11-02": 0.6806083650190115, "2026-11-09": 0.5325670498084292, "2026-11-16": 0.6291739894551845, "2026-11-23": 0.6273830155979203, "2026-11-30": 0.6149914821124361, "2026-12-07": 0.5294117647058824}, "extra": {"2026-10-12": "(101/162)", "2026-10-19": "(124/201)", "2026-10-26": "(139/213)", "2026-11-02": "(179/263)", "2026-11-09": "(278/522)", "2026-11-16": "(358/569)", "2026-11-23": "(362/577)", "2026-11-30": "(361/587)", "2026-12-07": "(270/510)"}}, {"name": "Tables", "slot": 5, "values": {"2026-10-12": 0.6462450592885376, "2026-10-19": 0.613747954173486, "2026-10-26": 0.626099706744868, "2026-11-02": 0.6166666666666667, "2026-11-09": 0.6409638554216868, "2026-11-16": 0.6146993318485523, "2026-11-23": 0.6507936507936508, "2026-11-30": 0.6141248720573184, "2026-12-07": 0.5625}, "extra": {"2026-10-12": "(327/506)", "2026-10-19": "(375/611)", "2026-10-26": "(427/682)", "2026-11-02": "(481/780)", "2026-11-09": "(532/830)", "2026-11-16": "(552/898)", "2026-11-23": "(615/945)", "2026-11-30": "(600/977)", "2026-12-07": "(468/832)"}}], "ref": "2026-11-09"}}, "state": {"grain": "week", "group": "", "feature": "", "rate": "paid", "from": "2026-10-12", "to": "2026-12-10", "filters": {}}};
+const LIVE = false;
 const NS = "http://www.w3.org/2000/svg";
+const form = document.getElementById("filters");
 const pct = v => (v * 100).toFixed(0) + "%";
 const num = v => v.toLocaleString("en-US");
-const fmtWeek = w => new Date(w + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const color = slot => `var(--series-${slot + 1})`;
 
+function fmt(key, grain) {
+  if (grain === "year") return key.slice(0, 4);
+  const opts = grain === "month" ? { month: "short", year: "numeric" } : { day: "numeric", month: "short" };
+  return new Date(key + "T00:00:00").toLocaleDateString("en-GB", opts);
+}
 function el(tag, attrs, parent, text) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -107,61 +147,54 @@ function el(tag, attrs, parent, text) {
   if (parent) parent.appendChild(e);
   return e;
 }
-function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p * 2) / 2 * p; }
+function niceMax(v) { if (!(v > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p * 2) / 2 * p; }
 
-// Line chart: shared x (weeks), one y axis, crosshair + tooltip, end labels, optional dashed partial last segment.
-function lineChart(host, { weeks, series, yMax, yFmt, ticks = 4, partialWeek, refLine, h = 260, W = 920, r = 120 }) {
-  const m = { t: 12, r, b: 28, l: 44 };
+// Line chart: shared x (periods), one y axis, crosshair + tooltip, dashed segments into partial periods.
+function lineChart(host, { periods, grain, series, yMax, yFmt, refKey, h = 260, W = 920 }) {
+  const m = { t: 12, r: 24, b: 28, l: 44 }, ticks = 4;
   const svg = el("svg", { viewBox: `0 0 ${W} ${h}`, role: "img" }, host);
-  const iw = W - m.l - m.r, ih = h - m.t - m.b;
-  const x = i => m.l + (weeks.length === 1 ? iw / 2 : i * iw / (weeks.length - 1));
+  const iw = W - m.l - m.r, ih = h - m.t - m.b, n = periods.length;
+  const x = i => m.l + (n === 1 ? iw / 2 : i * iw / (n - 1));
   const y = v => m.t + ih - v / yMax * ih;
   for (let i = 0; i <= ticks; i++) {
     const v = yMax * i / ticks, yy = y(v);
-    el("line", { x1: m.l, x2: m.l + iw, y1: yy, y2: yy, stroke: i ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }, svg);
+    el("line", { x1: m.l, x2: m.l + iw, y1: yy, y2: yy, stroke: i ? "var(--grid)" : "var(--axis)" }, svg);
     el("text", { x: m.l - 8, y: yy + 4, "text-anchor": "end" }, svg, yFmt(v));
   }
-  weeks.forEach((w, i) => el("text", { x: x(i), y: h - 8, "text-anchor": "middle" }, svg, fmtWeek(w) + (w === partialWeek ? "*" : "")));
-  if (refLine) {
-    const i = weeks.indexOf(refLine.week);
-    if (i >= 0) {
-      el("line", { x1: x(i), x2: x(i), y1: m.t, y2: m.t + ih, stroke: "var(--text-secondary)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, svg);
-      el("text", { x: x(i) + 6, y: m.t + 10 }, svg, refLine.label);
+  const step = Math.ceil(n / Math.floor(iw / 62)); // thin the x labels so they don't collide
+  periods.forEach((p, i) => {
+    if ((n - 1 - i) % step === 0) el("text", { x: x(i), y: h - 8, "text-anchor": "middle" }, svg, fmt(p.key, grain) + (p.partial ? "*" : ""));
+  });
+  const ref = periods.findIndex(p => p.key === refKey);
+  if (ref >= 0) {
+    el("line", { x1: x(ref), x2: x(ref), y1: m.t, y2: m.t + ih, stroke: "var(--text-secondary)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, svg);
+    el("text", { x: x(ref) + 6, y: m.t + ih - 6 }, svg, "Skills rollout wave 2");
+  }
+  for (const s of series) {
+    const pt = i => s.values[periods[i].key] == null ? null : [x(i), y(s.values[periods[i].key])];
+    for (let i = 0; i < n; i++) {
+      const a = pt(i), b = i + 1 < n ? pt(i + 1) : null;
+      if (a && b) el("path", { d: `M${a}L${b}`, stroke: color(s.slot), "stroke-width": 2, "stroke-linecap": "round",
+        ...(periods[i].partial || periods[i + 1].partial ? { "stroke-dasharray": "4 4" } : {}) }, svg);
+      // dense series keep the line only; a lone point still needs a marker
+      const lone = a && !b && (i === 0 || !pt(i - 1));
+      if (a && (n <= 20 || lone)) el("circle", { cx: a[0], cy: a[1], r: 4, fill: periods[i].partial ? "var(--surface-1)" : color(s.slot),
+        stroke: periods[i].partial ? color(s.slot) : "var(--surface-1)", "stroke-width": 2 }, svg);
     }
   }
-  const ordered = [...series].sort((a, b) => (a.emphasis ? 1 : 0) - (b.emphasis ? 1 : 0)); // emphasis drawn on top
-  const ends = [];
-  for (const s of ordered) {
-    const pts = weeks.map((w, i) => [i, s.values[w]]).filter(p => p[1] != null);
-    const full = pts.filter(p => weeks[p[0]] !== partialWeek), last2 = pts.slice(-2);
-    const path = ps => ps.map((p, k) => (k ? "L" : "M") + x(p[0]) + "," + y(p[1])).join("");
-    el("path", { d: path(full), fill: "none", stroke: s.color, "stroke-width": s.emphasis === false ? 1.5 : 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
-    if (partialWeek && pts.length && weeks[pts.at(-1)[0]] === partialWeek && last2.length === 2)
-      el("path", { d: path(last2), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": "4 4" }, svg);
-    if (s.emphasis !== false) pts.forEach(p => {
-      const partial = weeks[p[0]] === partialWeek;
-      el("circle", { cx: x(p[0]), cy: y(p[1]), r: 4, fill: partial ? "var(--surface-1)" : s.color, stroke: partial ? s.color : "var(--surface-1)", "stroke-width": 2 }, svg);
-    });
-    if (s.label && pts.length) ends.push({ y: y(pts.at(-1)[1]), x: x(pts.at(-1)[0]), text: s.label, strong: s.emphasis !== false });
-  }
-  ends.sort((a, b) => a.y - b.y);
-  for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 13) ends[k].y = ends[k - 1].y + 13; // avoid label collisions
-  ends.forEach(e => el("text", { x: e.x + 10, y: e.y + 4, class: e.strong ? "lbl" : "" }, svg, e.text));
-
-  // crosshair + tooltip
   const tip = document.createElement("div"); tip.className = "tip"; host.appendChild(tip);
-  const cross = el("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const cross = el("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", visibility: "hidden" }, svg);
   const hit = el("rect", { x: m.l - 20, y: m.t, width: iw + 40, height: ih, fill: "transparent" }, svg);
   hit.addEventListener("mousemove", ev => {
     const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
-    const i = Math.max(0, Math.min(weeks.length - 1, Math.round((sx - m.l) / iw * (weeks.length - 1))));
+    const i = n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((sx - m.l) / iw * (n - 1))));
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
-    const w = weeks[i];
-    const lines = series.filter(s => s.values[w] != null).sort((a, b) => b.values[w] - a.values[w])
-      .map(s => `<div class="row"><span><span class="sw" style="background:${s.color}"></span>${s.name}</span><span>${yFmt(s.values[w])}${s.extra ? " " + s.extra(w) : ""}</span></div>`).join("");
-    tip.innerHTML = `<b>Week of ${fmtWeek(w)}${w === partialWeek ? " (partial)" : ""}</b>${lines}`;
+    const p = periods[i];
+    const lines = series.filter(s => s.values[p.key] != null).sort((a, b) => b.values[p.key] - a.values[p.key])
+      .map(s => `<div class="row"><span><span class="sw" style="background:${color(s.slot)}"></span>${esc(s.name)}</span><span>${yFmt(s.values[p.key])} ${esc(s.extra?.[p.key] ?? "")}</span></div>`).join("");
+    tip.innerHTML = `<b>${fmt(p.key, grain)}${p.partial ? " (partial)" : ""}</b>${lines}`;
     tip.style.display = "block";
-    const px = x(i) * r.width / W, flip = px > r.width * 0.65;
+    const px = x(i) * r.width / W, flip = px > r.width * 0.55;
     tip.style.left = (flip ? px - tip.offsetWidth - 12 : px + 12) + "px"; tip.style.top = "8px";
   });
   hit.addEventListener("mouseleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
@@ -169,75 +202,102 @@ function lineChart(host, { weeks, series, yMax, yFmt, ticks = 4, partialWeek, re
 
 // Horizontal bars for the pooled funnel: one series, value labels at the bar end.
 function funnelBars(host, steps) {
-  const W = 440, rowH = 52, m = { l: 110, r: 120 }, h = steps.length * rowH;
-  const svg = el("svg", { viewBox: `0 0 ${W} ${h}`, role: "img" }, host);
-  const max = steps[0].value, iw = W - m.l - m.r;
-  steps.forEach((s, i) => {
-    const y0 = i * rowH + 10, bw = Math.max(4, s.value / max * iw);
-    el("text", { x: m.l - 10, y: y0 + 18, "text-anchor": "end", class: "lbl" }, svg, s.name);
+  const W = 440, rowH = 52, m = { l: 110, r: 120 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${steps.length * rowH}`, role: "img" }, host);
+  const max = steps[0][1] || 1, iw = W - m.l - m.r;
+  steps.forEach(([name, value], i) => {
+    const y0 = i * rowH + 10, bw = Math.max(4, value / max * iw);
+    el("text", { x: m.l - 10, y: y0 + 18, "text-anchor": "end", class: "lbl" }, svg, name);
     el("rect", { x: m.l, y: y0, width: bw, height: 28, rx: 4, fill: "var(--series-1)" }, svg);
-    el("text", { x: m.l + bw + 8, y: y0 + 18, class: "lbl" }, svg, `${num(s.value)}  (${pct(s.value / max)})`);
+    el("text", { x: m.l + bw + 8, y: y0 + 18, class: "lbl" }, svg, `${num(value)}  (${pct(value / max)})`);
   });
 }
 
 function table(host, head, rows) {
-  host.innerHTML = `<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+  host.innerHTML = `<table><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
 }
 
-document.getElementById("sub").textContent =
-  `Data as of ${D.data_as_of}. * marks the partial current week (week of ${fmtWeek(D.partial_week)}), which should not be compared with full weeks.`;
-
-// 1. WAU
-{
-  const weeks = D.wau.map(r => r.week), values = Object.fromEntries(D.wau.map(r => [r.week, r.value]));
-  lineChart(document.getElementById("wau"), {
-    weeks, series: [{ name: "WAU", color: "var(--series-1)", values, label: "WAU" }],
-    yMax: niceMax(Math.max(...D.wau.map(r => r.value))), yFmt: v => num(Math.round(v)), partialWeek: D.partial_week,
+function renderCard(id, card) {
+  const root = document.getElementById(id), $ = q => root.querySelector(q);
+  $("h2").textContent = card.title;
+  $(".notes").innerHTML = card.notes.map(t => `<p class="note">${esc(t)}</p>`).join("");
+  $(".caveats").innerHTML = (card.as_of ? [`Data as of ${card.as_of}.`, ...card.caveats] : []).map(t => `<li>${esc(t)}</li>`).join("");
+  const host = $(".chart"), legend = $(id === "funnel" ? ".series-legend" : ".legend");
+  host.innerHTML = ""; legend.innerHTML = ""; $(".table").innerHTML = "";
+  const empty = card.blocked || (card.periods.length ? "" : "No data for this selection.");
+  if (empty) { host.innerHTML = `<p class="empty">${esc(empty)}</p>`; return; }
+  if (card.series.length > 1 || card.series[0]?.name !== "Active users")
+    legend.innerHTML = card.series.map(s => `<span><i style="background:${color(s.slot)}"></i>${esc(s.name)}</span>`).join("");
+  const isCount = id === "active";
+  // a multiple of 4 keeps the four gridline labels whole numbers on small counts
+  const countMax = () => Math.ceil(niceMax(Math.max(...card.series.flatMap(s => Object.values(s.values)))) / 4) * 4;
+  lineChart(host, {
+    periods: card.periods, grain: card.grain, series: card.series, refKey: card.ref,
+    yMax: isCount ? countMax() : 1,
+    yFmt: isCount ? v => num(Math.round(v)) : pct,
+    ...(id === "funnel" ? { h: 210, W: 440 } : {}),
   });
-  table(document.getElementById("wau-table"), ["Week", "WAU"], D.wau.map(r => [fmtWeek(r.week) + (r.week === D.partial_week ? " (partial)" : ""), num(r.value)]));
+  const t = card.table ?? {
+    head: ["Period", ...card.series.map(s => s.name)],
+    rows: card.periods.map(p => [p.key, ...card.series.map(s => s.values[p.key] == null ? "–" :
+      (isCount ? num(s.values[p.key]) : `${pct(s.values[p.key])} ${s.extra?.[p.key] ?? ""}`))]),
+  };
+  const partial = new Set(card.periods.filter(p => p.partial).map(p => p.key));
+  table($(".table"), t.head, t.rows.map(r => [fmt(r[0], card.grain) + (partial.has(r[0]) ? " (partial)" : ""), ...r.slice(1)]));
 }
 
-// 2. Funnel
-{
-  const p = D.funnel_pooled;
-  document.getElementById("pooled-cohorts").textContent = `cohorts of ${p.cohorts.map(fmtWeek).join(", ")}`;
-  funnelBars(document.getElementById("funnel"), [
-    { name: "Signed up", value: p.signups }, { name: "Key action ≤7d", value: p.key_action }, { name: "Paid ≤30d", value: p.paid },
-  ]);
-  const ka = D.funnel_rates.key_action, pd = D.funnel_rates.paid;
-  const weeks = ka.map(r => r.week);
-  const n = Object.fromEntries(ka.map(r => [r.week, r.n]));
-  lineChart(document.getElementById("rates"), {
-    weeks, h: 210, W: 440, r: 72,
-    series: [
-      { name: "Signup → key action", color: "var(--series-1)", values: Object.fromEntries(ka.map(r => [r.week, r.value])), label: "Key action", extra: w => `of ${n[w]}` },
-      { name: "Signup → paid", color: "var(--series-2)", values: Object.fromEntries(pd.map(r => [r.week, r.value])), label: "Paid" },
-    ],
-    yMax: 1, yFmt: pct,
-  });
-  const paidBy = Object.fromEntries(pd.map(r => [r.week, r.value]));
-  table(document.getElementById("funnel-table"), ["Signup week", "Signups", "→ key action (7d)", "→ paid (30d)"],
-    ka.map(r => [fmtWeek(r.week), num(r.n), pct(r.value), paidBy[r.week] != null ? pct(paidBy[r.week]) : "not mature"]));
+function render() {
+  const { cards, options } = D;
+  document.getElementById("sub").textContent = `Data from ${options.first_day} to ${options.last_day}. ` +
+    (LIVE ? "Every change queries the semantic layer." : "This file is a fixed snapshot: to filter and group, run build_charts.py --serve.");
+  for (const id in cards) renderCard(id, cards[id]);
+  const f = cards.funnel, bars = document.querySelector("#funnel .bars");
+  bars.innerHTML = "";
+  if (f.pooled.length) funnelBars(bars, f.pooled);
+  else bars.innerHTML = `<p class="empty">${esc(f.blocked || "No mature signups in this range.")}</p>`;
+  document.getElementById("rate-label").hidden = !f.grouped;
 }
 
-// 3. Feature adoption: emphasis on skills, others recede
-{
-  const weeks = [...new Set(D.adoption.map(r => r.week))].sort();
-  const features = [...new Set(D.adoption.map(r => r.feature))];
-  const by = {}; D.adoption.forEach(r => { (by[r.feature] ??= {})[r.week] = r; });
-  const series = features.map(f => ({
-    name: f[0].toUpperCase() + f.slice(1), label: f[0].toUpperCase() + f.slice(1),
-    color: f === "skills" ? "var(--series-1)" : "var(--muted)", emphasis: f === "skills",
-    values: Object.fromEntries(weeks.map(w => [w, by[f][w]?.value])),
-    extra: w => `(${num(by[f][w].adopting)}/${num(by[f][w].eligible)})`,
-  }));
-  lineChart(document.getElementById("adoption"), {
-    weeks, series, yMax: 1, yFmt: pct, partialWeek: D.partial_week, h: 300,
-    refLine: { week: D.skills_wave_2, label: "Skills rollout wave 2" },
-  });
-  table(document.getElementById("adoption-table"), ["Week", ...features.map(f => f + " (adopted / eligible)")],
-    weeks.map(w => [fmtWeek(w) + (w === D.partial_week ? " (partial)" : ""), ...features.map(f => `${pct(by[f][w].value)} (${num(by[f][w].adopting)}/${num(by[f][w].eligible)})`)]));
+function fillControls() {
+  const { options, state } = D;
+  const fill = (name, items, first) => form.elements[name].innerHTML =
+    [["", first], ...items].map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+  fill("group", Object.entries(options.labels), "Nothing");
+  for (const k in options.values) fill(k, options.values[k].map(v => [v, v]), "All");
+  fill("feature", options.features.map(f => [f, f[0].toUpperCase() + f.slice(1)]), "All features");
+  for (const name of ["from", "to"]) Object.assign(form.elements[name], { min: options.first_day, max: options.last_day });
+  setValues({ ...state, ...state.filters });
+  if (!LIVE) for (const e of form.elements) e.disabled = true;
 }
+function setValues(values) {
+  for (const e of form.elements) if (e.name) e.value = values[e.name] ?? "";
+}
+
+let latest = 0;
+async function refresh() {
+  const status = document.getElementById("status"), cards = document.getElementById("cards"), mine = ++latest;
+  status.textContent = "Querying…"; status.className = "note"; cards.classList.add("loading");
+  try {
+    const res = await fetch("api/data?" + new URLSearchParams(new FormData(form)));
+    const body = await res.json();
+    if (mine !== latest) return;
+    if (!res.ok) throw new Error(body.error);
+    D = body; render(); status.textContent = "";
+  } catch (err) {
+    if (mine !== latest) return;
+    status.textContent = `${err.message} The charts still show the previous selection.`; status.className = "note error";
+  }
+  cards.classList.remove("loading");
+}
+
+fillControls();
+render();
+form.addEventListener("submit", e => e.preventDefault());
+// listening on the document also catches the card-level selects, which belong to the form via form="filters"
+document.addEventListener("change", e => { if (LIVE && e.target.form === form) refresh(); });
+document.getElementById("reset").addEventListener("click", () => {
+  setValues({ from: D.options.first_day, to: D.options.last_day, grain: "week", rate: "paid" }); refresh();
+});
 </script>
 </body>
 </html>

@@ -68,6 +68,16 @@ On macOS and Linux, use `.venv/bin/python` and forward slashes.
 | DuckDB says the file is locked | Another process has `prototype/hops.duckdb` open. Close it, or restart Claude Code |
 | Start again from zero | Delete `.venv` and `prototype/hops.duckdb`, then run `run.py` |
 
+### Filter and group the charts
+
+`metrics.html` is a fixed snapshot. To filter by date, plan, company size, signup source or workspace, to group by one of them, and to switch between day, week, month and year, run the chart server from the repo root and open http://127.0.0.1:8765:
+
+```powershell
+.venv\Scripts\python prototype\charts\build_charts.py --serve
+```
+
+Every change is a new query on the semantic layer. A card whose metric has no such attribute says so instead of showing unfiltered numbers. Only weekly active users is a governed metric: at other date groups the card shows the same active-user count and is labelled accordingly.
+
 ## What's where
 
 | Path | What it is |
@@ -84,7 +94,7 @@ On macOS and Linux, use `.venv/bin/python` and forward slashes.
 | `dbt/tests/` | `reconciliation/` (against ground truth and the production DB), `logic/` (rules that must always hold), `monitoring/` (alerts) |
 | `monitoring/` | `send_alerts.py` addresses each failed check to its owner; `drill.py` proves the alerts fire |
 | `mcp/metrics_server.py` | MCP server: `list_metrics`, `get_dimensions`, `query_metrics`, `request_new_metric`. Read-only, and accepts no SQL |
-| `charts/` | Builds `metrics.html` from the same metrics the agent uses |
+| `charts/` | Builds `metrics.html` from the same metrics the agent uses; `--serve` adds filters and grouping |
 
 ## How the numbers are checked
 
