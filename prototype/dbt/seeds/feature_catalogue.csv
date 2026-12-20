@@ -1,0 +1,7 @@
+feature_key,flag_key,description
+documents,,Documents
+tables,,Tables
+apps,,Apps built in Hops
+automations,,Automations (created or run manually)
+connections,,Connections to external tools
+skills,skills_v2,Skills: reusable agent instructions (gradual rollout behind skills_v2)

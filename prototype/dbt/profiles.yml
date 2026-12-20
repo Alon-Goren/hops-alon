@@ -1,0 +1,19 @@
+hops:
+  target: "{{ env_var('HOPS_DBT_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('HOPS_DUCKDB', '../hops.duckdb') }}"
+      threads: 4
+      # Release the file between uses: DuckDB allows one writer, and the MCP server must not block `dbt build`.
+      keep_open: false
+    # What the MCP server connects with: cannot write, cannot read local files.
+    # Stands in for the read-only per-agent service account in BigQuery (DESIGN A6).
+    agent:
+      type: duckdb
+      path: "{{ env_var('HOPS_DUCKDB', '../hops.duckdb') }}"
+      threads: 1
+      keep_open: false
+      config_options:
+        access_mode: read_only
+        enable_external_access: false

@@ -1,0 +1,77 @@
+version: 2
+
+sources:
+  - name: rudderstack
+    schema: raw_rudderstack
+    description: RudderStack warehouse destination (append-only, at-least-once).
+    config: {meta: {owner: product_engineering}}
+    loaded_at_field: uuid_ts
+    freshness:   # near real-time source (DESIGN §6.2)
+      warn_after: {count: 1, period: hour}
+      error_after: {count: 3, period: hour}
+    tables:
+      - name: tracks
+      - name: identifies
+      - name: groups
+      - name: pages
+      - name: user_signed_up
+      - name: workspace_created
+      - name: member_invited
+      - name: document_created
+      - name: table_created
+      - name: app_created
+      - name: automation_created
+      - name: automation_run
+      - name: connection_added
+      - name: skill_created
+      - name: checkout_started
+
+  - name: app_cdc
+    schema: raw_app_cdc
+    description: Production Postgres via CDC, append-only mode (one row per change).
+    config: {meta: {owner: platform}}
+    loaded_at_field: _cdc_ingested_at
+    freshness:   # 12h, not 6: the production DB can have no changes overnight. In production use replication lag instead.
+      warn_after: {count: 12, period: hour}
+      error_after: {count: 24, period: hour}
+    tables:
+      - name: users
+      - name: workspaces
+      - name: memberships
+      - name: documents
+      - name: data_tables
+      - name: apps
+      - name: automations
+      - name: feature_flags
+      - name: feature_flag_targets
+
+  - name: stripe
+    schema: raw_stripe
+    config: {meta: {owner: revops_finance}}
+    loaded_at_field: _synced_at
+    freshness:
+      warn_after: {count: 6, period: hour}
+      error_after: {count: 24, period: hour}
+    tables:
+      - name: customers
+      - name: subscriptions
+      - name: invoices
+
+  - name: crm
+    schema: raw_crm
+    config: {meta: {owner: revops_finance}}
+    loaded_at_field: _synced_at
+    freshness:
+      warn_after: {count: 24, period: hour}
+    tables:
+      - name: companies
+
+  - name: ground_truth
+    schema: ground_truth
+    description: >
+      Prototype only. Answers computed by the data generator from its own simulation state,
+      independent of the raw tables. Used by reconciliation tests; never exists in production.
+    tables:
+      - name: wau_weekly
+      - name: funnel_cohorts
+      - name: feature_adoption_weekly

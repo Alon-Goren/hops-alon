@@ -1,0 +1,111 @@
+version: 2
+
+models:
+  - name: product_events
+    description: >
+      Atomic product events, one row per deduplicated event. Its business meaning (is_active_action, is_key_action,
+      feature_key) is joined from the event_catalogue seed, which Product owns.
+    columns:
+      - name: message_id
+        description: "Identifier of the RudderStack event. Unique after deduplication."
+        data_tests: [unique, not_null]
+      - name: event_at
+        description: "Timestamp (UTC) when the event occurred, corrected for client clock skew."
+        data_tests: [not_null]
+      - name: event_date
+        description: "Calendar date (UTC) of `event_at`. The incremental unique key: each date is rebuilt as a whole."
+      - name: loaded_at
+        description: "Timestamp (UTC) when the event was loaded into the warehouse."
+      - name: library
+        description: "SDK that sent the event: `server` (Node SDK) or `web` (browser)."
+      - name: event_name
+        description: "Event name, as sent by the application."
+      - name: event_key
+        description: "Event name, or event name plus the property condition when the property changes its meaning (for example `automation_run_manual`). Keys are listed in event_catalogue."
+      - name: user_id
+        description: "Foreign key to users. Identifies the user who performed the event; null for anonymous events."
+      - name: anonymous_id
+        description: "Anonymous device or browser identifier. Resolves to a user through identity_map."
+      - name: workspace_id
+        description: "Foreign key to workspaces (join `dim_workspaces`). Identifies the workspace the event belongs to. Filled from the content table for creation events that arrived without it."
+      - name: workspace_id_from_cdc
+        description: "`true` when workspace_id was filled from the content table because the event arrived without it; `false` otherwise."
+      - name: object_id
+        description: "Identifies the content object the event acted on (document, table, app or automation); null when none."
+      - name: creation_source
+        description: "Where the object was created from, for creation events; null otherwise."
+      - name: connector_name
+        description: "Name of the connector added, for `connection_added` events; null otherwise."
+      - name: plan
+        description: "Plan selected at checkout, for `checkout_started` events; null otherwise."
+      - name: flags_json
+        description: "Feature flags in effect when the event was sent, as the JSON string the application provided."
+      - name: is_internal
+        description: "`true` when the user or the workspace is internal; `false` otherwise."
+      - name: is_active_action
+        description: >
+          True for meaningful, user-initiated actions: agent messages; creating or editing documents,
+          tables, apps, automations; manual automation runs; adding connections; creating or using skills.
+          False for passive events (login, app_opened, settings_viewed), system events (scheduled
+          automation runs), lifecycle events, and internal users / workspaces.
+      - name: is_key_action
+        description: "True when the event is a key action (funnel step 2) per event_catalogue, for non-internal users and workspaces."
+      - name: feature_key
+        description: "Feature this event counts as usage of, from event_catalogue; null when none."
+      - name: is_classified
+        description: False when the event has no row in event_catalogue.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+              config:
+                severity: warn
+                meta:
+                  owner: product
+                  runbook: Add a row for the event to seeds/event_catalogue.csv, then rebuild from its first day.
+
+  - name: identity_map
+    description: One row per anonymous_id, mapping each device to the first user it was identified as.
+    columns:
+      - name: anonymous_id
+        description: "Anonymous device or browser identifier. Unique per row."
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: "Foreign key to users. Identifies the user the device was first identified as."
+      - name: first_identified_at
+        description: "Timestamp (UTC) of the first identify call that linked the device to this user."
+      - name: valid_to
+        description: "Timestamp (UTC) when the device was first identified as another user: the link is not used from then on. Null when it never was."
+      - name: is_shared_device
+        description: "`true` when the device was later identified as another user; `false` otherwise."
+
+  - name: flag_access_history
+    description: >
+      One row per (flag, workspace, variant) interval, built from CDC change history. The current
+      interval has a null valid_to.
+    columns:
+      - name: flag_key
+        description: "Identifies the feature flag."
+      - name: workspace_id
+        description: "Foreign key to workspaces (join `dim_workspaces`). Identifies the workspace the flag targeting applies to."
+      - name: variant
+        description: "Flag variant the workspace had during the interval; `off` after the targeting was deleted."
+      - name: valid_from
+        description: "Timestamp (UTC) when this variant started applying to the workspace."
+      - name: valid_to
+        description: "Timestamp (UTC) when this variant stopped applying to the workspace; null for the current interval."
+
+  - name: workspace_plan_history
+    description: >
+      One row per plan interval per workspace, built from Stripe subscriptions. Workspaces with no
+      subscription in an interval are treated as `free` downstream, and so are workspaces whose Stripe
+      customer has no workspace mapping (test: unmapped_stripe_customers).
+    columns:
+      - name: workspace_id
+        description: "Foreign key to workspaces (join `dim_workspaces`). Identifies the workspace the plan applies to."
+      - name: plan
+        description: "Plan in effect during the interval. See the upstream source for accepted values."
+      - name: valid_from
+        description: "Timestamp (UTC) when the plan interval started."
+      - name: valid_to
+        description: "Timestamp (UTC) when the plan interval ended; null while the subscription is still open."

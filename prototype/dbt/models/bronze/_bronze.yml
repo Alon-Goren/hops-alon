@@ -1,0 +1,244 @@
+version: 2
+
+# Bronze: one model per source table; tables with the same shape (content objects, event properties) share one. Rename, cast, and reduce CDC change logs to current state. Views,
+# so nothing is stored twice. Event dedup, joins across sources and business rules start in Silver.
+models:
+  - name: stg_app_content_objects
+    description: Documents, tables, apps and automations from the production database, with the type of each object, who created it and where, and whether it was deleted.
+    columns:
+      - name: object_type
+        description: "Kind of content object: `document`, `table`, `app` or `automation`."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['document', 'table', 'app', 'automation']
+      - name: object_id
+        description: "Identifier of the content object in the production database. Unique within object_type, not across types (tested in tests/logic/content_objects_unique.sql)."
+      - name: workspace_id
+        description: "Foreign key to workspaces. Identifies the workspace that owns the content object."
+      - name: created_by_user_id
+        description: "Foreign key to users. Identifies the user who created the content object."
+      - name: created_at
+        description: "Timestamp (UTC) when the content object was created."
+      - name: creation_source
+        description: "Source the object was created from, as recorded by the production database. See the upstream source for accepted values."
+      - name: deleted_at
+        description: "Timestamp (UTC) when this record was soft-deleted. Null if the record is active."
+
+  - name: stg_app_feature_flag_targets
+    description: Change history of feature flag targeting per workspace, one row per CDC change. It is not current state; use it to reconstruct which flag variant applied to a workspace and when.
+    columns:
+      - name: flag_key
+        description: "Identifies the feature flag whose targeting changed."
+      - name: workspace_id
+        description: "Foreign key to workspaces. Identifies the workspace whose targeting changed."
+      - name: variant
+        description: "Flag variant assigned to the workspace by this change, as recorded by the source."
+      - name: change_type
+        description: "CDC change type from the source. `DELETE` means the targeting was removed."
+      - name: changed_at
+        description: "Timestamp (UTC) of the change, from the source change timestamp."
+
+  - name: stg_app_memberships
+    description: Current state of workspace memberships from the production database, showing which user belongs to which workspace, in what role, and when a membership was removed.
+    columns:
+      - name: membership_id
+        description: "Identifies the membership record. Unique per row."
+        data_tests: [unique, not_null]
+      - name: workspace_id
+        description: "Foreign key to workspaces. Identifies the workspace the membership belongs to."
+      - name: user_id
+        description: "Foreign key to users. Identifies the member."
+      - name: role
+        description: "Role of the member in the workspace, as recorded by the source."
+      - name: joined_at
+        description: "Timestamp (UTC) when the member joined the workspace."
+      - name: invited_by_user_id
+        description: "Foreign key to users. Identifies the user who invited the member, when recorded."
+      - name: removed_at
+        description: "Timestamp (UTC) when the member was removed from the workspace. Null while the membership is active."
+
+  - name: stg_app_users
+    description: Current state of user accounts from the production database, with internal accounts flagged.
+    columns:
+      - name: user_id
+        description: "Identifies the user. Unique per row."
+        data_tests: [unique, not_null]
+      - name: email
+        description: "Email address of the user (PII). Do not expose beyond Silver."
+        config: {meta: {contains_pii: true}}
+      - name: created_at
+        description: "Timestamp (UTC) when the user account was created."
+      - name: is_internal
+        description: "`true` when the user is an internal Hops account (flag in the production database); `false` otherwise. Silver also treats `@hops.ai` emails as internal."
+
+  - name: stg_app_workspaces
+    description: Current state of workspaces (accounts) from the production database, with the creating user and the internal flag.
+    columns:
+      - name: workspace_id
+        description: "Identifies the workspace (the account entity). Unique per row."
+        data_tests: [unique, not_null]
+      - name: name
+        description: "Display name of the workspace."
+      - name: created_at
+        description: "Timestamp (UTC) when the workspace was created."
+      - name: created_by_user_id
+        description: "Foreign key to users. Identifies the user who created the workspace."
+      - name: is_internal
+        description: "`true` when the workspace is an internal Hops workspace; `false` otherwise."
+      - name: deleted_at
+        description: "Timestamp (UTC) when this record was soft-deleted. Null if the record is active."
+
+  - name: stg_crm_companies
+    description: Companies from the CRM, linked to a workspace where one is known.
+    columns:
+      - name: company_id
+        description: "Identifies the company record in the CRM. Unique per row."
+        data_tests: [unique, not_null]
+      - name: workspace_id
+        description: "Foreign key to workspaces. Identifies the workspace linked to this company; null when the company is not linked."
+      - name: employee_count
+        description: "Number of employees reported for the company in the CRM; null when unknown."
+      - name: industry
+        description: "Industry reported for the company in the CRM."
+      - name: lifecycle_stage
+        description: "Lifecycle stage of the company in the CRM, as recorded by the source."
+
+  - name: stg_rs_event_properties
+    description: Event-specific properties from the analytics event tables, combined into one shape, one row per event message. Contains redelivered copies that Silver removes.
+    columns:
+      - name: message_id
+        description: "Identifier of the RudderStack event this property row belongs to. Not unique: redelivered copies are removed in Silver."
+      - name: loaded_at
+        description: "Timestamp (UTC) when the event row was loaded into the warehouse."
+      - name: object_id
+        description: "Identifies the content object the event acted on; for automation runs, the automation. Null for events without one."
+      - name: creation_source
+        description: "Where the object was created from, for creation events; null otherwise."
+      - name: automation_trigger
+        description: "What started an automation run, for `automation_run` events; null otherwise."
+      - name: connector_name
+        description: "Name of the connector added, for `connection_added` events; null otherwise."
+      - name: plan
+        description: "Plan selected at checkout, for `checkout_started` events; null otherwise."
+
+  - name: stg_rs_identifies
+    description: Identify calls from the analytics pipeline, linking an anonymous device to a user. May contain redelivered copies; Silver aggregates them away.
+    columns:
+      - name: message_id
+        description: "Identifier of the RudderStack identify call. Not unique: redelivered copies are aggregated away in Silver (identity_map)."
+      - name: anonymous_id
+        description: "Anonymous device or browser identifier, set before sign-in."
+      - name: user_id
+        description: "Foreign key to users. Identifies the user the device was identified as."
+      - name: identified_at
+        description: "Timestamp (UTC) of the identify call."
+      - name: email
+        description: "Email address supplied in the identify call (PII). Silver only, never Gold."
+        config: {meta: {contains_pii: true}}
+
+  - name: stg_rs_pages
+    description: Page-view calls from the analytics pipeline, with campaign (UTM) parameters. May contain redelivered copies, so count distinct message_id.
+    columns:
+      - name: message_id
+        description: "Identifier of the page-view call. Not unique: redelivered copies exist, so count distinct message_id, never rows."
+      - name: anonymous_id
+        description: "Anonymous device or browser identifier of the visitor."
+      - name: user_id
+        description: "Foreign key to users. Identifies the signed-in user viewing the page; null for anonymous visits."
+      - name: viewed_at
+        description: "Timestamp (UTC) of the page view."
+      - name: url
+        description: "Full URL of the page viewed."
+      - name: path
+        description: "Path component of the page URL."
+      - name: workspace_id
+        description: "Foreign key to workspaces. Identifies the workspace in context when the page was viewed; null when absent."
+      - name: utm_source
+        description: "Campaign source (`utm_source`) of the visit; null when absent."
+      - name: utm_medium
+        description: "Campaign medium (`utm_medium`) of the visit; null when absent."
+      - name: utm_campaign
+        description: "Campaign name (`utm_campaign`) of the visit; null when absent."
+
+  - name: stg_rs_tracks
+    description: RudderStack track calls as delivered; may contain redelivered copies (removed in Silver).
+    columns:
+      - name: message_id
+        description: "Identifier of the RudderStack track call. Not unique: redelivered copies are removed in Silver."
+        data_tests: [not_null]
+      - name: anonymous_id
+        description: "Anonymous device or browser identifier of the sender."
+      - name: user_id
+        description: "Foreign key to users. Identifies the signed-in user who sent the event; null for anonymous events."
+      - name: event_name
+        description: "Name of the product event, as sent by the application (for example `document_created`)."
+      - name: event_at
+        description: "Timestamp (UTC) when the event occurred, corrected for client clock skew."
+      - name: loaded_at
+        description: "Timestamp (UTC) when the event was loaded into the warehouse. Used for incremental windows."
+      - name: library
+        description: "SDK that sent the event: `server` (Node SDK) or `web` (browser)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['server', 'web']
+      - name: workspace_id
+        description: "Foreign key to workspaces. Identifies the workspace the event was sent for; null when instrumentation missed it."
+      - name: flags_json
+        description: "Feature flags in effect when the event was sent, as the JSON string the application provided."
+
+  - name: stg_stripe_customers
+    description: Stripe customers, with the workspace linked through Stripe metadata where present.
+    columns:
+      - name: stripe_customer_id
+        description: "Identifies the Stripe customer. Unique per row."
+        data_tests: [unique, not_null]
+      - name: workspace_id
+        description: "Foreign key to workspaces, from the Stripe customer metadata; null when the customer has no `metadata_workspace_id`."
+      - name: created_at
+        description: "Timestamp (UTC) when the Stripe customer was created."
+
+  - name: stg_stripe_invoices
+    description: Stripe invoices, one row per invoice, with payment status and amounts. Paid status is derived from these fields downstream.
+    columns:
+      - name: invoice_id
+        description: "Identifies the Stripe invoice. Unique per row."
+        data_tests: [unique, not_null]
+      - name: stripe_customer_id
+        description: "Foreign key to Stripe customers. Identifies the customer the invoice was issued to."
+      - name: subscription_id
+        description: "Foreign key to Stripe subscriptions. Identifies the subscription this invoice bills, when one exists."
+      - name: billing_reason
+        description: "Stripe's reason for the invoice (for example `subscription_create` or `manual`)."
+      - name: amount_paid
+        description: "Amount actually paid on the invoice, in minor currency units."
+      - name: status
+        description: "Stripe invoice status; `paid` marks a settled invoice. See Stripe for the full list of values."
+      - name: created_at
+        description: "Timestamp (UTC) when the invoice was created."
+      - name: paid_at
+        description: "Timestamp (UTC) when the invoice was paid; null when unpaid."
+      - name: loaded_at
+        description: "Timestamp (UTC) of the sync that loaded this row."
+
+  - name: stg_stripe_subscriptions
+    description: Stripe subscriptions, one row per subscription, with plan, amount and lifecycle timestamps.
+    columns:
+      - name: subscription_id
+        description: "Identifies the Stripe subscription. Unique per row."
+        data_tests: [unique, not_null]
+      - name: stripe_customer_id
+        description: "Foreign key to Stripe customers. Identifies the customer who holds the subscription."
+      - name: status
+        description: "Stripe subscription status. See Stripe for the full list of values."
+      - name: plan
+        description: "Plan the subscription bills. See the upstream source for accepted values."
+      - name: amount
+        description: "Subscription amount per billing period, in minor currency units."
+      - name: started_at
+        description: "Timestamp (UTC) when the subscription started."
+      - name: canceled_at
+        description: "Timestamp (UTC) when the subscription was canceled; null if it was not."
+      - name: ended_at
+        description: "Timestamp (UTC) when the subscription ended; null while it is active."

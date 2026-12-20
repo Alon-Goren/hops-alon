@@ -1,0 +1,21 @@
+version: 2
+
+# Who gets paged. Every model belongs to a group (default in dbt_project.yml), every source, metric and monitoring
+# test names its owner in `meta.owner`, and monitoring/send_alerts.py routes on that name. People and channels
+# are placeholders. Review rights on the same areas are in /.github/CODEOWNERS.
+groups:
+  - name: analytics_engineering
+    description: Pipelines, models, tests and the MCP server.
+    owner: {name: Analytics Engineering, slack: "@analytics-oncall"}
+  - name: product
+    description: What "active", "key action" and each feature mean.
+    owner: {name: Product, slack: "@product-metrics"}
+  - name: product_engineering
+    description: Event instrumentation, including workspace_id on every event.
+    owner: {name: Product Engineering, slack: "@eng-oncall"}
+  - name: platform
+    description: Production DB replication (CDC) into the warehouse.
+    owner: {name: Platform, slack: "@platform-oncall"}
+  - name: revops_finance
+    description: Stripe and CRM data, including the workspace mapping on Stripe customers.
+    owner: {name: RevOps and Finance, slack: "@revops"}

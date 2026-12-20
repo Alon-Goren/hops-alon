@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.duckdb
+*.duckdb.wal
+prototype/dbt/target/
+prototype/dbt/logs/
+prototype/dbt/dbt_packages/
+prototype/data/output/
+prototype/mcp/metric_requests.jsonl
+
+# personal notes
+*.local.md

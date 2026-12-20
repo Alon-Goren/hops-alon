@@ -1,0 +1,11 @@
+# Required reviewers (DESIGN §6.1). Team names are placeholders. The same owners receive the alerts
+# (prototype/dbt/models/_groups.yml). When several lines match, the last one wins.
+
+*                                                   @hops/analytics-engineering
+
+# What the numbers mean: Product approves
+/prototype/dbt/seeds/                               @hops/product @hops/analytics-engineering
+/prototype/dbt/models/gold/_semantic_models.yml     @hops/product @hops/analytics-engineering
+
+# How "paid" and plans are read from Stripe
+/prototype/dbt/models/silver/workspace_plan_history.sql   @hops/revops-finance @hops/analytics-engineering

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hops-metrics": {
+      "command": ".venv/Scripts/python",
+      "args": ["prototype/mcp/metrics_server.py"]
+    }
+  }
+}

@@ -1,0 +1,224 @@
+version: 2
+
+# The governed metric layer (DESIGN §2.3, §5). Agents query ONLY these metrics through the MCP server.
+# Every metric has a plain-language definition plus `meta.owner` (approves changes) and `meta.sources` (the sources it
+# reads: the stalest one sets data_as_of). The MCP server returns all three with each answer.
+
+semantic_models:
+  # Dimension table: the workspace entity. Facts reach its attributes by joining on the `workspace` entity,
+  # so the attributes live here once instead of being copied onto every fact.
+  - name: workspaces
+    description: One row per workspace. Joined to any fact that has a workspace foreign entity.
+    model: ref('dim_workspaces')
+    entities:
+      - name: workspace
+        type: primary
+        expr: workspace_id
+    dimensions:
+      - name: company_size_band
+        type: categorical
+        description: Company size band from the CRM (1-10, 11-50, 51-200, 201+), or unknown.
+
+  - name: user_activity
+    description: User x workspace x day with at least one active action.
+    model: ref('fct_user_activity_daily')
+    defaults:
+      agg_time_dimension: activity_date
+    entities:
+      - name: activity
+        type: primary
+        expr: activity_id
+      - name: user
+        type: foreign
+        expr: user_id
+      - name: workspace
+        type: foreign
+        expr: workspace_id
+    dimensions:
+      - name: activity_date
+        type: time
+        type_params: {time_granularity: day}
+      - name: workspace_plan
+        type: categorical
+        description: Workspace plan (free / pro / business) on the day of the activity.
+    measures:
+      - name: active_users
+        agg: count_distinct
+        expr: user_id
+      - name: active_workspaces
+        agg: count_distinct
+        expr: "case when workspace_id <> 'unknown' then workspace_id end"
+
+  - name: signup_funnel
+    description: One row per self-serve workspace; times are measured from signup.
+    model: ref('fct_signup_funnel')
+    defaults:
+      agg_time_dimension: signup_at
+    entities:
+      - name: funnel_workspace
+        type: primary
+        expr: workspace_id
+      - name: workspace
+        type: foreign
+        expr: workspace_id
+    dimensions:
+      - name: signup_at
+        type: time
+        type_params: {time_granularity: day}
+      - name: signup_source
+        type: categorical
+        description: utm_source of the creator's first page view (direct / unattributed when none).
+      - name: is_key_action_mature
+        type: categorical
+        description: True once every workspace in the signup week has had its full 7 days; immature cohorts under-count.
+      - name: is_paid_mature
+        type: categorical
+        description: True once every workspace in the signup week has had its full 30 days; immature cohorts under-count.
+    measures:
+      - name: signups
+        agg: count
+        expr: workspace_id
+      - name: key_action_workspaces
+        agg: sum
+        expr: "case when did_key_action then 1 else 0 end"
+      - name: paid_workspaces
+        agg: sum
+        expr: "case when did_pay then 1 else 0 end"
+
+  - name: feature_adoption
+    description: Workspace x feature x week for workspaces active that week.
+    model: ref('fct_feature_adoption_weekly')
+    defaults:
+      agg_time_dimension: week_start
+    entities:
+      - name: adoption_row
+        type: primary
+        expr: adoption_id
+      - name: workspace
+        type: foreign
+        expr: workspace_id
+    dimensions:
+      - name: week_start
+        type: time
+        type_params: {time_granularity: week}
+      - name: feature_key
+        type: categorical
+        description: documents, tables, apps, automations, connections, skills
+      - name: workspace_plan
+        type: categorical
+    measures:
+      - name: eligible_workspaces
+        agg: count_distinct   # distinct, so month or all-time queries do not add up the same workspace
+        expr: "case when is_eligible then workspace_id end"
+      - name: adopting_workspaces
+        agg: count_distinct
+        expr: "case when is_adopted then workspace_id end"
+
+metrics:
+  - name: weekly_active_users
+    config: {meta: {owner: product, sources: [rudderstack]}}
+    label: Weekly active users (WAU)
+    description: >
+      Distinct signed-in, non-internal users with at least one active action in the ISO week (Monday start).
+      Active actions: agent messages; creating or editing documents, tables, apps, automations; manual automation
+      runs; adding connections; creating or using skills. Excludes logins, page views, scheduled automation runs.
+      Query at week grain. The current week is partial.
+    type: simple
+    type_params:
+      measure: active_users
+
+  - name: active_workspaces
+    config: {meta: {owner: product, sources: [rudderstack]}}
+    label: Active workspaces
+    description: "Distinct non-internal workspaces with at least one active action in the period."
+    type: simple
+    type_params:
+      measure: active_workspaces
+
+  - name: signups
+    config: {meta: {owner: product, sources: [app_cdc]}}
+    label: Self-serve signups
+    description: >
+      Workspaces created by a brand-new user (self-serve), excluding internal. Grouped by signup date.
+    type: simple
+    type_params:
+      measure: signups
+
+  - name: key_action_workspaces
+    config: {meta: {owner: product, sources: [app_cdc, rudderstack]}}
+    label: Workspaces reaching the key action within 7 days
+    description: >
+      Self-serve workspaces that created their first document, table, app or automation within 7 days of signup.
+      The key-action definition is provisional (DESIGN Q4).
+    type: simple
+    type_params:
+      measure: key_action_workspaces
+
+  - name: paid_workspaces
+    config: {meta: {owner: revops_finance, sources: [app_cdc, rudderstack, stripe]}}
+    label: Workspaces paying within 30 days
+    description: >
+      Self-serve workspaces with a first paid Stripe subscription invoice (amount > 0) within 30 days of signup,
+      after the key action. Workspaces that pay before or without a key action are not counted, so this is a funnel
+      step, not total new customers. Stripe is the source of truth for "paid".
+    type: simple
+    type_params:
+      measure: paid_workspaces
+
+  - name: signup_to_key_action_rate
+    config: {meta: {owner: product, sources: [app_cdc, rudderstack]}}
+    label: Signup -> key action conversion (7d)
+    description: Share of self-serve signups that reach the key action within 7 days. Filter is_key_action_mature = true for complete cohorts.
+    type: ratio
+    type_params:
+      numerator: key_action_workspaces
+      denominator: signups
+
+  - name: key_action_to_paid_rate
+    config: {meta: {owner: revops_finance, sources: [app_cdc, rudderstack, stripe]}}
+    label: Key action -> paid conversion (30d)
+    description: Share of workspaces that reached the key action (7d) and then paid within 30 days of signup. Filter is_paid_mature = true for complete cohorts.
+    type: ratio
+    type_params:
+      numerator: paid_workspaces
+      denominator: key_action_workspaces
+
+  - name: signup_to_paid_rate
+    config: {meta: {owner: revops_finance, sources: [app_cdc, rudderstack, stripe]}}
+    label: Signup -> paid conversion (30d)
+    description: >
+      Share of self-serve signups that reached the key action and then paid within 30 days of signup. Not the share of
+      signups that ever pay: paying before or without a key action is not counted. Filter is_paid_mature = true for complete cohorts.
+    type: ratio
+    type_params:
+      numerator: paid_workspaces
+      denominator: signups
+
+  - name: eligible_workspaces
+    config: {meta: {owner: product, sources: [app_cdc, rudderstack]}}
+    label: Workspaces eligible for a feature
+    description: >
+      Workspaces active in the week that had access to the feature (flag on at any time in the week, or the
+      feature is not gated). Always group by feature_key.
+    type: simple
+    type_params:
+      measure: eligible_workspaces
+
+  - name: adopting_workspaces
+    config: {meta: {owner: product, sources: [app_cdc, rudderstack]}}
+    label: Workspaces adopting a feature
+    description: "Eligible workspaces with at least one usage event of the feature in the week. Group by feature_key."
+    type: simple
+    type_params:
+      measure: adopting_workspaces
+
+  - name: feature_adoption_rate
+    config: {meta: {owner: product, sources: [app_cdc, rudderstack]}}
+    label: Feature adoption rate
+    description: >
+      adopting_workspaces / eligible_workspaces per week. Always group by feature_key; summing across features is
+      meaningless.
+    type: ratio
+    type_params:
+      numerator: adopting_workspaces
+      denominator: eligible_workspaces

@@ -1,0 +1,21 @@
+event_key,is_active_action,is_key_action,feature_key,description
+agent_message_sent,true,false,,User sent a message to the Hops agent
+document_created,true,true,documents,User created a document
+document_edited,true,false,documents,User edited a document
+table_created,true,true,tables,User created a table
+table_edited,true,false,tables,User edited a table
+app_created,true,true,apps,User created an app
+app_used,true,false,apps,User used an app
+automation_created,true,true,automations,User created an automation
+automation_run_manual,true,false,automations,User ran an automation manually
+connection_added,true,false,connections,User connected an external tool
+skill_created,true,false,skills,User created a skill
+skill_used,true,false,skills,User used a skill
+login,false,false,,Passive: signed in
+app_opened,false,false,,Passive: opened the app
+settings_viewed,false,false,,Passive: viewed settings
+automation_run_scheduled,false,false,,System-initiated: scheduled automation run (not a person being active)
+user_signed_up,false,false,,Lifecycle: account created
+workspace_created,false,false,,Lifecycle: workspace created
+member_invited,false,false,,Lifecycle: invited a member
+checkout_started,false,false,,Lifecycle: opened checkout

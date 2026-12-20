@@ -1,0 +1,53 @@
+version: 2
+
+seeds:
+  - name: event_catalogue
+    description: >
+      The business meaning of each product event, owned by Product (.github/CODEOWNERS).
+      One row per event_key: whether it counts as an active action (WAU, active workspaces, feature
+      adoption eligibility), whether it is a key action (signup funnel) and which feature it means "used". Edit the CSV (or ask the AI to) in a PR;
+      to restate history, run `dbt build --full-refresh --select event_catalogue+` (a normal run only covers the lookback days). Events in the stream but missing here fail a
+      warn-level test, so every new event gets an explicit decision.
+    config:
+      column_types:
+        event_key: varchar
+        is_active_action: boolean
+        is_key_action: boolean
+        feature_key: varchar
+        description: varchar
+    columns:
+      - name: event_key
+        description: >
+          Event name, or event name + property condition when the property changes the meaning
+          (automation_run_manual / automation_run_scheduled split automation_run by trigger).
+        data_tests: [unique, not_null]
+      - name: is_active_action
+        description: True when the event is a meaningful, user-initiated action.
+        data_tests: [not_null]
+      - name: is_key_action
+        description: True when the event is a candidate first key action (funnel step 2). Provisional until Product decides (DESIGN Q4).
+        data_tests: [not_null]
+      - name: feature_key
+        description: Feature this event counts as usage of (empty = none).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('feature_catalogue')
+                field: feature_key
+      - name: description
+        description: Plain-language meaning, shown to agents and in docs.
+
+  - name: feature_catalogue
+    description: >
+      Features tracked for adoption, owned by Product. flag_key names the feature flag that gates access
+      (empty = available to every workspace). Which events count as usage is in event_catalogue.
+    config:
+      column_types:
+        feature_key: varchar
+        flag_key: varchar
+        description: varchar
+    columns:
+      - name: feature_key
+        data_tests: [unique, not_null]
+      - name: flag_key
+        description: Gating flag; eligibility uses its configuration history (flag_access_history).

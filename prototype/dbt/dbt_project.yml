@@ -1,0 +1,48 @@
+name: hops_analytics
+version: "0.1.0"
+config-version: 2
+profile: hops
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+vars:
+  # Start of the analysable event history (the prototype's 60-day window).
+  analysis_start: "2026-10-12"
+  # Incremental events: days rebuilt before the last processed load. Covers events first arriving up to 3 days late.
+  event_lookback_days: 3
+  # Funnel windows. Which events are key actions is in seeds/event_catalogue.csv.
+  key_action_window_days: 7
+  paid_window_days: 30
+  # DESIGN Q7: does a one-off credit purchase count as "paid"?
+  count_credit_purchases_as_paid: false
+  # Prototype only: the synthetic warehouse's "now" for freshness checks. Remove in production (falls back to the clock).
+  monitoring_now: "2026-12-11 06:00:00"
+
+models:
+  hops_analytics:
+    +group: analytics_engineering   # default owner, see models/_groups.yml
+    bronze:
+      +schema: bronze
+      +materialized: view
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+    monitoring:
+      +schema: monitoring
+      +materialized: table
+
+data_tests:
+  hops_analytics:
+    monitoring:
+      +store_failures: true   # the failing rows go into the alert
+      +schema: monitoring
+
+seeds:
+  hops_analytics:
+    +schema: silver

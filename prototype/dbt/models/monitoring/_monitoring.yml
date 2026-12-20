@@ -1,0 +1,56 @@
+version: 2
+
+# Monitoring tables for the pipeline's own health. Alerts are tests on top of them (tests/monitoring), routed to
+# owners by prototype/monitoring/send_alerts.py.
+models:
+  - name: mon_source_freshness
+    description: One row per source with its age, its thresholds and its owner. Also the `data_as_of` that agents quote.
+    columns:
+      - name: source_name
+        description: "dbt source name. Unique per row."
+        data_tests: [unique, not_null]
+      - name: last_loaded_at
+        description: "Timestamp (UTC) of the latest load from the source."
+      - name: data_as_of
+        description: "Timestamp (UTC) up to which the source's data runs: latest event time for RudderStack, latest load for the others."
+      - name: owner
+        description: "Group that owns the source (`meta.owner` in sources.yml)."
+        data_tests: [not_null]
+      - name: warn_after_hours
+        description: "Warn threshold from sources.yml, in hours."
+      - name: error_after_hours
+        description: "Error threshold from sources.yml, in hours; null when the source has none."
+      - name: hours_stale
+        description: "Hours between the latest load and now."
+      - name: status
+        description: "`ok`, `warn` or `error`, from hours_stale and the thresholds."
+
+  - name: mon_event_volume_daily
+    description: One row per catalogued event and day, with its count against the same weekday in the previous 4 weeks.
+    columns:
+      - name: event_key
+        description: "Event, as listed in event_catalogue."
+      - name: event_date
+        description: "Calendar date (UTC)."
+      - name: events
+        description: "Events on that day; 0 when none arrived."
+      - name: baseline_events
+        description: "Average count on the same weekday in the previous 4 weeks."
+      - name: baseline_weeks
+        description: "Number of weeks the baseline is based on (0 to 4)."
+      - name: change_vs_baseline
+        description: "events / baseline_events - 1."
+
+  - name: mon_metric_guardrails
+    description: One row per headline metric and complete week, with its week-over-week change.
+    columns:
+      - name: metric
+        description: "Metric name in the semantic layer."
+      - name: week_start
+        description: "Monday (ISO week) that starts the week."
+      - name: value
+        description: "Value for the week."
+      - name: previous_value
+        description: "Value for the week before."
+      - name: change_wow
+        description: "value / previous_value - 1."

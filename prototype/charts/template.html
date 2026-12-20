@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hops: example metrics</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface-1: #ffffff;
+    --text-primary: #191919; --text-secondary: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --series-1: #257de0; --series-2: #f47230; --muted: #c2c2c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface-1: #191919;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --series-1: #338ced; --series-2: #e76624; --muted: #555555;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --muted: #555555;
+  }
+  html, body { margin: 0; }
+  .viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; box-sizing: border-box; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--text-secondary); margin: 0 0 20px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px 20px 12px; margin-bottom: 20px; }
+  .card h2 { font-size: 16px; margin: 0 0 2px; }
+  .card .def { color: var(--text-secondary); margin: 0 0 12px; font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .legend { display: flex; gap: 16px; color: var(--text-secondary); font-size: 12px; margin: 0 0 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  svg text.lbl { fill: var(--text-primary); font-size: 12px; }
+  .chart { position: relative; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+    box-shadow: 0 4px 14px rgba(0,0,0,.12); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; display: none; z-index: 2; }
+  .tip b { display: block; margin-bottom: 2px; }
+  .tip .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .tip .sw { width: 10px; height: 2px; display: inline-block; margin-right: 6px; }
+  details { margin-top: 8px; color: var(--text-secondary); font-size: 12px; }
+  details table { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+  details td, details th { padding: 3px 10px 3px 0; text-align: right; border-bottom: 1px solid var(--grid); }
+  details th:first-child, details td:first-child { text-align: left; }
+  .foot { color: var(--text-secondary); font-size: 12px; }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="viz-root"><div class="wrap">
+  <h1>Hops: the three example metrics</h1>
+  <p class="sub" id="sub"></p>
+
+  <div class="card">
+    <h2>Weekly active users</h2>
+    <p class="def">Distinct signed-in, non-internal users with at least one active action in the ISO week. Active actions are listed in the <code>event_catalogue</code> seed.</p>
+    <div class="chart" id="wau"></div>
+    <details><summary>Table view</summary><div id="wau-table"></div></details>
+  </div>
+
+  <div class="card">
+    <h2>Signup → first key action (7 days) → paid (30 days)</h2>
+    <p class="def">Self-serve workspaces by signup week. Only cohorts that have had their full window are shown; younger cohorts would under-count.</p>
+    <div class="grid2">
+      <div><div class="legend"><span>Mature cohorts pooled (<span id="pooled-cohorts"></span>)</span></div>
+        <div class="chart" id="funnel"></div></div>
+      <div><div class="legend"><span><i style="background:var(--series-1)"></i>Signup → key action</span><span><i style="background:var(--series-2)"></i>Signup → paid</span></div>
+        <div class="chart" id="rates"></div></div>
+    </div>
+    <details><summary>Table view</summary><div id="funnel-table"></div></details>
+  </div>
+
+  <div class="card">
+    <h2>Feature adoption rate</h2>
+    <p class="def">Share of eligible workspaces (active that week and with access to the feature) that used it at least once. Skills is behind the <code>skills_v2</code> flag; its second rollout wave starts the week of 9 Nov.</p>
+    <div class="legend"><span><i style="background:var(--series-1)"></i>Skills</span><span><i style="background:var(--muted)"></i>Other features</span></div>
+    <div class="chart" id="adoption"></div>
+    <details><summary>Table view</summary><div id="adoption-table"></div></details>
+  </div>
+
+  <p class="foot">Generated by <code>prototype/charts/build_charts.py</code> from the dbt semantic layer (MetricFlow), the same governed metrics the agents query. Dashed segments are the partial current week.</p>
+</div></div>
+
+<script>
+const D = /*__DATA__*/null;
+const NS = "http://www.w3.org/2000/svg";
+const pct = v => (v * 100).toFixed(0) + "%";
+const num = v => v.toLocaleString("en-US");
+const fmtWeek = w => new Date(w + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p * 2) / 2 * p; }
+
+// Line chart: shared x (weeks), one y axis, crosshair + tooltip, end labels, optional dashed partial last segment.
+function lineChart(host, { weeks, series, yMax, yFmt, ticks = 4, partialWeek, refLine, h = 260, W = 920, r = 120 }) {
+  const m = { t: 12, r, b: 28, l: 44 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${h}`, role: "img" }, host);
+  const iw = W - m.l - m.r, ih = h - m.t - m.b;
+  const x = i => m.l + (weeks.length === 1 ? iw / 2 : i * iw / (weeks.length - 1));
+  const y = v => m.t + ih - v / yMax * ih;
+  for (let i = 0; i <= ticks; i++) {
+    const v = yMax * i / ticks, yy = y(v);
+    el("line", { x1: m.l, x2: m.l + iw, y1: yy, y2: yy, stroke: i ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }, svg);
+    el("text", { x: m.l - 8, y: yy + 4, "text-anchor": "end" }, svg, yFmt(v));
+  }
+  weeks.forEach((w, i) => el("text", { x: x(i), y: h - 8, "text-anchor": "middle" }, svg, fmtWeek(w) + (w === partialWeek ? "*" : "")));
+  if (refLine) {
+    const i = weeks.indexOf(refLine.week);
+    if (i >= 0) {
+      el("line", { x1: x(i), x2: x(i), y1: m.t, y2: m.t + ih, stroke: "var(--text-secondary)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, svg);
+      el("text", { x: x(i) + 6, y: m.t + 10 }, svg, refLine.label);
+    }
+  }
+  const ordered = [...series].sort((a, b) => (a.emphasis ? 1 : 0) - (b.emphasis ? 1 : 0)); // emphasis drawn on top
+  const ends = [];
+  for (const s of ordered) {
+    const pts = weeks.map((w, i) => [i, s.values[w]]).filter(p => p[1] != null);
+    const full = pts.filter(p => weeks[p[0]] !== partialWeek), last2 = pts.slice(-2);
+    const path = ps => ps.map((p, k) => (k ? "L" : "M") + x(p[0]) + "," + y(p[1])).join("");
+    el("path", { d: path(full), fill: "none", stroke: s.color, "stroke-width": s.emphasis === false ? 1.5 : 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    if (partialWeek && pts.length && weeks[pts.at(-1)[0]] === partialWeek && last2.length === 2)
+      el("path", { d: path(last2), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": "4 4" }, svg);
+    if (s.emphasis !== false) pts.forEach(p => {
+      const partial = weeks[p[0]] === partialWeek;
+      el("circle", { cx: x(p[0]), cy: y(p[1]), r: 4, fill: partial ? "var(--surface-1)" : s.color, stroke: partial ? s.color : "var(--surface-1)", "stroke-width": 2 }, svg);
+    });
+    if (s.label && pts.length) ends.push({ y: y(pts.at(-1)[1]), x: x(pts.at(-1)[0]), text: s.label, strong: s.emphasis !== false });
+  }
+  ends.sort((a, b) => a.y - b.y);
+  for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 13) ends[k].y = ends[k - 1].y + 13; // avoid label collisions
+  ends.forEach(e => el("text", { x: e.x + 10, y: e.y + 4, class: e.strong ? "lbl" : "" }, svg, e.text));
+
+  // crosshair + tooltip
+  const tip = document.createElement("div"); tip.className = "tip"; host.appendChild(tip);
+  const cross = el("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const hit = el("rect", { x: m.l - 20, y: m.t, width: iw + 40, height: ih, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(weeks.length - 1, Math.round((sx - m.l) / iw * (weeks.length - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    const w = weeks[i];
+    const lines = series.filter(s => s.values[w] != null).sort((a, b) => b.values[w] - a.values[w])
+      .map(s => `<div class="row"><span><span class="sw" style="background:${s.color}"></span>${s.name}</span><span>${yFmt(s.values[w])}${s.extra ? " " + s.extra(w) : ""}</span></div>`).join("");
+    tip.innerHTML = `<b>Week of ${fmtWeek(w)}${w === partialWeek ? " (partial)" : ""}</b>${lines}`;
+    tip.style.display = "block";
+    const px = x(i) * r.width / W, flip = px > r.width * 0.65;
+    tip.style.left = (flip ? px - tip.offsetWidth - 12 : px + 12) + "px"; tip.style.top = "8px";
+  });
+  hit.addEventListener("mouseleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
+}
+
+// Horizontal bars for the pooled funnel: one series, value labels at the bar end.
+function funnelBars(host, steps) {
+  const W = 440, rowH = 52, m = { l: 110, r: 120 }, h = steps.length * rowH;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${h}`, role: "img" }, host);
+  const max = steps[0].value, iw = W - m.l - m.r;
+  steps.forEach((s, i) => {
+    const y0 = i * rowH + 10, bw = Math.max(4, s.value / max * iw);
+    el("text", { x: m.l - 10, y: y0 + 18, "text-anchor": "end", class: "lbl" }, svg, s.name);
+    el("rect", { x: m.l, y: y0, width: bw, height: 28, rx: 4, fill: "var(--series-1)" }, svg);
+    el("text", { x: m.l + bw + 8, y: y0 + 18, class: "lbl" }, svg, `${num(s.value)}  (${pct(s.value / max)})`);
+  });
+}
+
+function table(host, head, rows) {
+  host.innerHTML = `<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+}
+
+document.getElementById("sub").textContent =
+  `Data as of ${D.data_as_of}. * marks the partial current week (week of ${fmtWeek(D.partial_week)}), which should not be compared with full weeks.`;
+
+// 1. WAU
+{
+  const weeks = D.wau.map(r => r.week), values = Object.fromEntries(D.wau.map(r => [r.week, r.value]));
+  lineChart(document.getElementById("wau"), {
+    weeks, series: [{ name: "WAU", color: "var(--series-1)", values, label: "WAU" }],
+    yMax: niceMax(Math.max(...D.wau.map(r => r.value))), yFmt: v => num(Math.round(v)), partialWeek: D.partial_week,
+  });
+  table(document.getElementById("wau-table"), ["Week", "WAU"], D.wau.map(r => [fmtWeek(r.week) + (r.week === D.partial_week ? " (partial)" : ""), num(r.value)]));
+}
+
+// 2. Funnel
+{
+  const p = D.funnel_pooled;
+  document.getElementById("pooled-cohorts").textContent = `cohorts of ${p.cohorts.map(fmtWeek).join(", ")}`;
+  funnelBars(document.getElementById("funnel"), [
+    { name: "Signed up", value: p.signups }, { name: "Key action ≤7d", value: p.key_action }, { name: "Paid ≤30d", value: p.paid },
+  ]);
+  const ka = D.funnel_rates.key_action, pd = D.funnel_rates.paid;
+  const weeks = ka.map(r => r.week);
+  const n = Object.fromEntries(ka.map(r => [r.week, r.n]));
+  lineChart(document.getElementById("rates"), {
+    weeks, h: 210, W: 440, r: 72,
+    series: [
+      { name: "Signup → key action", color: "var(--series-1)", values: Object.fromEntries(ka.map(r => [r.week, r.value])), label: "Key action", extra: w => `of ${n[w]}` },
+      { name: "Signup → paid", color: "var(--series-2)", values: Object.fromEntries(pd.map(r => [r.week, r.value])), label: "Paid" },
+    ],
+    yMax: 1, yFmt: pct,
+  });
+  const paidBy = Object.fromEntries(pd.map(r => [r.week, r.value]));
+  table(document.getElementById("funnel-table"), ["Signup week", "Signups", "→ key action (7d)", "→ paid (30d)"],
+    ka.map(r => [fmtWeek(r.week), num(r.n), pct(r.value), paidBy[r.week] != null ? pct(paidBy[r.week]) : "not mature"]));
+}
+
+// 3. Feature adoption: emphasis on skills, others recede
+{
+  const weeks = [...new Set(D.adoption.map(r => r.week))].sort();
+  const features = [...new Set(D.adoption.map(r => r.feature))];
+  const by = {}; D.adoption.forEach(r => { (by[r.feature] ??= {})[r.week] = r; });
+  const series = features.map(f => ({
+    name: f[0].toUpperCase() + f.slice(1), label: f[0].toUpperCase() + f.slice(1),
+    color: f === "skills" ? "var(--series-1)" : "var(--muted)", emphasis: f === "skills",
+    values: Object.fromEntries(weeks.map(w => [w, by[f][w]?.value])),
+    extra: w => `(${num(by[f][w].adopting)}/${num(by[f][w].eligible)})`,
+  }));
+  lineChart(document.getElementById("adoption"), {
+    weeks, series, yMax: 1, yFmt: pct, partialWeek: D.partial_week, h: 300,
+    refLine: { week: D.skills_wave_2, label: "Skills rollout wave 2" },
+  });
+  table(document.getElementById("adoption-table"), ["Week", ...features.map(f => f + " (adopted / eligible)")],
+    weeks.map(w => [fmtWeek(w) + (w === D.partial_week ? " (partial)" : ""), ...features.map(f => `${pct(by[f][w].value)} (${num(by[f][w].adopting)}/${num(by[f][w].eligible)})`)]));
+}
+</script>
+</body>
+</html>

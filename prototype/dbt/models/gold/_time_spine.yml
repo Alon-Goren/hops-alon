@@ -1,0 +1,11 @@
+version: 2
+models:
+  - name: metricflow_time_spine
+    description: One row per calendar day, from 2026-01-01 up to but not including 2028-01-01. Required by MetricFlow.
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        description: "Calendar day. Unique per row."
+        granularity: day
+        data_tests: [unique, not_null]
