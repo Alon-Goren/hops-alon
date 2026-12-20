@@ -40,7 +40,7 @@ semantic_models:
         type_params: {time_granularity: day}
       - name: workspace_plan
         type: categorical
-        description: Workspace plan (free / pro / business) on the day of the activity.
+        description: Workspace plan (pay_as_you_go / team_ai / enterprise) on the day of the activity. pay_as_you_go = no subscription.
     measures:
       - name: active_users
         agg: count_distinct
@@ -74,6 +74,14 @@ semantic_models:
       - name: is_paid_mature
         type: categorical
         description: True once every workspace in the signup week has had its full 30 days; immature cohorts under-count.
+      - name: first_paid_plan
+        type: categorical
+        description: Plan on the first paid invoice (team_ai / enterprise). Only for paid_workspaces; non-payers have none.
+      - name: first_paid_monthly_price_usd
+        type: categorical
+        description: >
+          Raw price (USD per month) on the first paid invoice. Choose your own buckets: group by it and add prices up, or
+          filter with >= and <. Only for paid_workspaces; for a conversion rate, divide by signups queried without it.
     measures:
       - name: signups
         agg: count
@@ -84,12 +92,6 @@ semantic_models:
       - name: paid_workspaces
         agg: sum
         expr: "case when did_pay then 1 else 0 end"
-      - name: pro_paid_workspaces
-        agg: sum
-        expr: "case when did_pay and first_paid_plan = 'pro' then 1 else 0 end"
-      - name: business_paid_workspaces
-        agg: sum
-        expr: "case when did_pay and first_paid_plan = 'business' then 1 else 0 end"
 
   - name: feature_adoption
     description: Workspace x feature x week for workspaces active that week.
@@ -112,6 +114,10 @@ semantic_models:
         description: documents, tables, apps, automations, connections, skills
       - name: workspace_plan
         type: categorical
+        description: Workspace plan (pay_as_you_go / team_ai / enterprise) at the start of the week.
+      - name: workspace_monthly_price_usd
+        type: categorical
+        description: Raw subscription price (USD per month) at the start of the week; 0 on pay as you go. Choose your own buckets with >= and <.
     measures:
       - name: eligible_workspaces
         agg: count_distinct   # distinct, so month or all-time queries do not add up the same workspace
@@ -198,50 +204,6 @@ metrics:
     type: ratio
     type_params:
       numerator: paid_workspaces
-      denominator: signups
-
-  - name: pro_paid_workspaces
-    config: {meta: {owner: revops_finance, sources: [app_cdc, rudderstack, stripe]}}
-    label: Workspaces paying for Pro within 30 days
-    description: >
-      paid_workspaces whose first paid subscription invoice was for the Pro plan. Provisional: awaiting
-      revops_finance approval.
-    type: simple
-    type_params:
-      measure: pro_paid_workspaces
-
-  - name: signup_to_pro_paid_rate
-    config: {meta: {owner: revops_finance, sources: [app_cdc, rudderstack, stripe]}}
-    label: Signup -> paid Pro conversion (30d)
-    description: >
-      Share of ALL self-serve signups that reached the key action and then paid within 30 days of signup, with Pro as
-      their first paid plan. The denominator is not split by plan, so the Pro and Business rates add up to
-      signup_to_paid_rate. Filter is_paid_mature = true for complete cohorts. Provisional: awaiting revops_finance approval.
-    type: ratio
-    type_params:
-      numerator: pro_paid_workspaces
-      denominator: signups
-
-  - name: business_paid_workspaces
-    config: {meta: {owner: revops_finance, sources: [app_cdc, rudderstack, stripe]}}
-    label: Workspaces paying for Business within 30 days
-    description: >
-      paid_workspaces whose first paid subscription invoice was for the Business plan. Provisional: awaiting
-      revops_finance approval.
-    type: simple
-    type_params:
-      measure: business_paid_workspaces
-
-  - name: signup_to_business_paid_rate
-    config: {meta: {owner: revops_finance, sources: [app_cdc, rudderstack, stripe]}}
-    label: Signup -> paid Business conversion (30d)
-    description: >
-      Share of ALL self-serve signups that reached the key action and then paid within 30 days of signup, with Business as
-      their first paid plan. The denominator is not split by plan, so the Pro and Business rates add up to
-      signup_to_paid_rate. Filter is_paid_mature = true for complete cohorts. Provisional: awaiting revops_finance approval.
-    type: ratio
-    type_params:
-      numerator: business_paid_workspaces
       denominator: signups
 
   - name: eligible_workspaces

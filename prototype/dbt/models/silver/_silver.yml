@@ -98,13 +98,15 @@ models:
   - name: workspace_plan_history
     description: >
       One row per plan interval per workspace, built from Stripe subscriptions. Workspaces with no
-      subscription in an interval are treated as `free` downstream, and so are workspaces whose Stripe
+      subscription in an interval are treated as `pay_as_you_go` downstream, and so are workspaces whose Stripe
       customer has no workspace mapping (test: unmapped_stripe_customers).
     columns:
       - name: workspace_id
         description: "Foreign key to workspaces (join `dim_workspaces`). Identifies the workspace the plan applies to."
       - name: plan
-        description: "Plan in effect during the interval. See the upstream source for accepted values."
+        description: "Plan in effect during the interval, named as on hops.ai/pricing (team_ai / enterprise)."
+      - name: monthly_price_usd
+        description: "Subscription price in USD per month during the interval. Kept raw: price buckets are chosen at query time."
       - name: valid_from
         description: "Timestamp (UTC) when the plan interval started."
       - name: valid_to

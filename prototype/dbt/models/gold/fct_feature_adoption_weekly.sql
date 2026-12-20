@@ -37,7 +37,8 @@ select
     g.flag_key is null or coalesce(ac.has_flag_access, false) as is_eligible,
     u.workspace_id is not null                                as has_usage,
     (g.flag_key is null or coalesce(ac.has_flag_access, false)) and u.workspace_id is not null as is_adopted,
-    coalesce(p.plan, 'free')                 as workspace_plan   -- plan as of the start of the week (point-in-time, so it stays on the fact)
+    case when p.plan is null then 0 else p.monthly_price_usd end as workspace_monthly_price_usd,
+    coalesce(p.plan, 'pay_as_you_go')        as workspace_plan   -- plan as of the start of the week (point-in-time, so it stays on the fact)
 from grid g
 left join access ac using (workspace_id, week_start, feature_key)
 left join usage u using (workspace_id, week_start, feature_key)

@@ -15,7 +15,7 @@ stripe as (
     group by 1
 ),
 current_plan as (
-    select workspace_id, plan
+    select workspace_id, plan, monthly_price_usd
     from {{ ref('workspace_plan_history') }}
     where valid_to is null
     qualify row_number() over (partition by workspace_id order by valid_from desc) = 1
@@ -45,7 +45,8 @@ select
     w.created_at between c.user_created_at and c.user_created_at + interval 10 minute as is_self_serve_signup,
     coalesce(m.member_count, 0)            as member_count,
     s.stripe_customer_id,
-    coalesce(p.plan, 'free')               as current_plan,
+    coalesce(p.plan, 'pay_as_you_go')      as current_plan,
+    case when p.plan is null then 0 else p.monthly_price_usd end as current_monthly_price_usd,
     coalesce(crm.company_size_band, 'unknown') as company_size_band,
     coalesce(crm.industry, 'unknown')      as industry
 from {{ ref('stg_app_workspaces') }} w
@@ -57,4 +58,4 @@ left join crm using (workspace_id)
 
 union all
 -- 'unknown' member: events without workspace_id keep one explicit bucket in every slice instead of a NULL
-select 'unknown', null, null, false, null, false, 0, null, 'unknown', 'unknown', 'unknown'
+select 'unknown', null, null, false, null, false, 0, null, 'unknown', null, 'unknown', 'unknown'
